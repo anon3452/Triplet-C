@@ -1,0 +1,55 @@
+# Triplet C shared Kafka broker: one node, TLS on every client connection,
+# one password per team, and per-topic permissions.
+# Start: docker compose --env-file .env up -d
+name: triplet-c-kafka
+
+x-secrets: &all-secrets
+  - admin_password
+  - twin_password
+  - guardian_password
+  - brain_password
+
+services:
+  kafka:
+    image: apache/kafka:4.3.1
+    container_name: tc_kafka
+    hostname: kafka
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/scripts/broker-entrypoint.sh"]
+    environment:
+      HOST_IP: ${HOST_IP:?set HOST_IP in .env}
+      CLUSTER_ID: "hWkL8-NsRuaMaw3QtGMpNg"
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
+    ports:
+      - "9094:9094"          # the only port the other teams use (TLS)
+    volumes:
+      - ./scripts/broker-entrypoint.sh:/scripts/broker-entrypoint.sh:ro
+      - ./certs:/certs:ro
+      - kafka_data:/var/lib/kafka/data
+    secrets: *all-secrets
+    networks: [triplet_c]
+
+  kafka-init:
+    image: apache/kafka:4.3.1
+    container_name: tc_kafka_init
+    restart: "no"
+    depends_on: [kafka]
+    entrypoint: ["/bin/sh", "/scripts/init-topics.sh"]
+    volumes:
+      - ./scripts/init-topics.sh:/scripts/init-topics.sh:ro
+      - ./certs:/certs:ro
+    secrets: [admin_password]
+    networks: [triplet_c]
+
+networks:
+  triplet_c:
+    name: triplet_c
+
+volumes:
+  kafka_data:
+
+secrets:
+  admin_password:    { file: ./secrets/admin.password }
+  twin_password:     { file: ./secrets/twin.password }
+  guardian_password: { file: ./secrets/guardian.password }
+  brain_password:    { file: ./secrets/brain.password }

@@ -1,0 +1,482 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.6cm,top=1.6cm,bottom=1.6cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage{fancyvrb}
+\usepackage[colorlinks=true,linkcolor=blue!70!black,urlcolor=blue!70!black]{hyperref}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\_}{\textunderscore\allowbreak}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textsf{\textbf{Triplet C} \textbar\ Twin layer handoff and shared Kafka guide}}
+\fancyhead[R]{\small\textsf{Page \thepage}}
+\fancyfoot[L]{\small\textsf{Twin team \textbar\ Version 1.0, 27 Nov 2026}}
+\fancyfoot[R]{\small\textsf{For the City Brain and Guardian teams}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.5pt}
+
+\titleformat{\section}{\normalfont\sffamily\Large\bfseries\color{blue!80!black}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalfont\sffamily\large\bfseries\color{blue!70!black}}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=1pt,topsep=2pt}
+\fvset{fontsize=\footnotesize,frame=single,framesep=2mm,rulecolor=\color{black!30}}
+
+\begin{document}
+
+{\sffamily\bfseries\huge\color{blue!80!black} Triplet C: the Twin, and how we connect}\\[4pt]
+{\large From the Twin team to the City Brain and Guardian teams}
+
+\vspace{6pt}
+This document has two parts. \textbf{Part A} describes the Twin: what it simulates, what it sends,
+which tools it accepts and what it expects from you. \textbf{Part B} is the guide for the shared Kafka
+broker: what we run for everyone, what you receive, how to connect step by step, and a prompt you can
+give your AI assistant so it wires your layer correctly. Everything in Part B was tested end to end on
+27 November with our real Twin streaming into the broker.
+
+\section*{At a glance}
+\par\noindent\begin{tabularx}{\textwidth}{L{4.2cm}Y}
+\toprule
+City & Greater Tunis, 6 zones, 7 devices per zone, \textbf{42 devices} \\
+Sensor types & 5: traffic camera, water level, power load, air quality, emergency calls \\
+Readings & 10 per second per device, about \textbf{420 messages per second}, each signed with Ed25519, under 300 bytes \\
+Readings travel over & Kafka topic \code{twin.sensors} (TLS + password, Part B) \\
+Commands travel over & MCP tool calls to the Twin (port 8000, \code{/mcp} or \code{/sse}), one bearer token per layer \\
+Time & Simulation time in every message (\code{ts}), never wall-clock time \\
+Ground truth & Kept in a private ledger inside the Twin. No tool and no topic exposes it \\
+Status today & Built and tested: 16 MCP tools, 6 attack types, 11 one-command scenarios, 251 automated tests \\
+\bottomrule
+\end{tabularx}
+
+\vspace{4pt}
+\begin{center}
+\begin{tikzpicture}[
+  layer/.style={draw, rounded corners=3pt, minimum width=3.4cm, minimum height=1.1cm, align=center, font=\sffamily\small, fill=blue!6},
+  topic/.style={draw, rounded corners=2pt, font=\ttfamily\scriptsize, fill=orange!10, inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  lab/.style={font=\sffamily\scriptsize, align=center}]
+\node[layer] (twin) at (0,0) {\textbf{Twin}};
+\node[layer] (guard) at (6.2,1.4) {\textbf{Guardian}};
+\node[layer] (brain) at (6.2,-1.4) {\textbf{City Brain}};
+\node[topic] (ts) at (3.0,0) {twin.sensors};
+\node[topic] (gv) at (10.2,0) {guardian.verdicts};
+\node[topic] (bd) at (3.0,-2.6) {brain.decisions};
+\draw[arr] (twin) -- (ts);
+\draw[arr] (ts) -- (guard.west);
+\draw[arr] (ts) -- (brain.west);
+\draw[arr] (guard.east) -- (gv);
+\draw[arr] (gv) -- (brain.east);
+\draw[arr] (brain.south west) -- (bd);
+\draw[arr, densely dashed, red!60!black] (guard.north) -- ++(0,0.5) -| node[lab, pos=0.25, above]{MCP: isolate, quarantine, rollback, get\_device\_key} (twin.north);
+\draw[arr, densely dashed, red!60!black] (brain.south) -- ++(0,-0.9) -| node[lab, pos=0.25, below]{MCP: dispatch, set\_valve, set\_signal\_plan, switch\_grid} (twin.south);
+\end{tikzpicture}
+
+{\small Solid arrows: Kafka topics (streams). Dashed arrows: MCP tool calls (request and reply).\\
+The Twin also reads \code{guardian.verdicts} and \code{brain.decisions} to draw the shared timeline.}
+\end{center}
+
+%==================================================================
+\section{Part A: The Twin}
+
+\subsection{What the Twin is for}
+The Twin is the city. It simulates sensors that follow physics, streams their signed readings, executes
+the commands it receives, and can be attacked on purpose so the Guardian and the Brain can prove they
+react correctly. It never decides what to do and never judges whether a reading is trustworthy; those
+are your jobs. It does keep the real truth in a private ledger, so after every run we can show what
+actually happened next to what was broadcast.
+
+\subsection{The city}
+\par\noindent\begin{tabularx}{\textwidth}{lYlY}
+\toprule
+\textbf{Zone} & \textbf{Name} & \textbf{Zone} & \textbf{Name} \\
+\midrule
+\code{zone-1} & Downtown Financial & \code{zone-4} & West Residential Hills \\
+\code{zone-2} & Port \& Coastal Harbor & \code{zone-5} & Central University \& Med \\
+\code{zone-3} & North Industrial Park & \code{zone-6} & South Logistics Hub \\
+\bottomrule
+\end{tabularx}
+
+Every zone has the same seven devices. Device ids are \code{z<zone>-<type><n>}, for example
+\code{z2-wl1} is the first water-level float in zone 2.
+
+\par\noindent\begin{tabularx}{\textwidth}{L{2.9cm}L{1.6cm}L{1.3cm}L{1.2cm}L{2.7cm}Y}
+\toprule
+\textbf{device\_type} & \textbf{Per zone} & \textbf{Unit} & \textbf{Range} & \textbf{Command} & \textbf{Physics in one line} \\
+\midrule
+\code{traffic\_camera} & 2 (\code{tc1}, \code{tc2}) & veh/min & 0--200 & \code{set\_signal\_plan} & Peaks at 08:30 and 17:30; accidents cut flow \\
+\code{water\_level} & 2 (\code{wl1}, \code{wl2}) & m & 0--12 & \code{set\_valve} & Tank model with rain and tide; an open valve drains it \\
+\code{power\_load} & 1 (\code{pl1}) & MW & 5--120 & \code{switch\_grid} & Peaks at 13:00; above 114 MW a 60 s blackout \\
+\code{air\_quality} & 1 (\code{aq1}) & AQI & 10--350 & none & Rises with traffic; a fire adds up to 150 \\
+\code{emergency\_call} & 1 (\code{ec1}) & call/min & 0--30 & \code{dispatch} (per zone) & Rises with incidents; falls when units arrive \\
+\bottomrule
+\end{tabularx}
+
+Commands really change the physics: open a valve and the water goes down; send the wrong command and
+nothing improves. The same seed (\code{SIM\_SEED}) always gives the same city, and \code{SIM\_SPEED}
+runs it faster without changing results.
+
+\subsection{What the Twin sends: one reading}
+Every device publishes 10 readings per second to \code{twin.sensors}, with the \code{device\_id} as the
+Kafka key (so all readings of one device stay in order on one partition).
+\begin{Verbatim}
+{"reading_id":"r-z1-tc1-7559","device_id":"z1-tc1","device_type":"traffic_camera",
+ "ts":"2026-10-17T16:11:56Z","seq":7559,"value":87.54,"unit":"veh/min",
+ "location":"zone-1","status":"ok","sig":"gnSioLUV68nf/w5k7PGRnmHO...BrBw=="}
+\end{Verbatim}
+\par\noindent\begin{tabularx}{\textwidth}{L{2.3cm}Y}
+\toprule
+\code{reading\_id} & Unique id, \code{r-<device\_id>-<seq>}. Use it in verdicts and decisions as evidence \\
+\code{seq} & Increases by one per reading of that device. A gap means lost or dropped readings \\
+\code{ts} & Simulation time, RFC 3339 UTC. Use it for freshness, never your own clock \\
+\code{status} & \code{ok}, \code{isolated} or \code{quarantined} (see containment below) \\
+\code{sig} & Base64 Ed25519 signature of the reading without \code{sig} \\
+\bottomrule
+\end{tabularx}
+
+\textbf{How to verify a signature.} Remove \code{sig}, serialize the rest as JSON with keys sorted
+alphabetically and separators \code{(",", ":")}, encode as UTF-8, and verify with the device's public key.
+Get each key once with the MCP tool \code{get\_device\_key(device\_id)} (base64, raw 32 bytes) and cache it.
+\begin{Verbatim}
+import base64, json
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+def verify(reading: dict, pubkey_b64: str) -> bool:
+    body = {k: v for k, v in reading.items() if k != "sig"}
+    data = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(pubkey_b64)).verify(
+            base64.b64decode(reading["sig"]), data)
+        return True
+    except Exception:
+        return False
+\end{Verbatim}
+Important: a valid signature only proves which device sent the reading, not that the value is true.
+One of our attacks sends a false value with a perfectly valid signature (see A.6).
+
+\subsection{What the Twin accepts: 16 MCP tools}
+The MCP server listens on port 8000 (\code{/mcp} Streamable HTTP, \code{/sse} for older clients). Each
+layer gets its own bearer token and sends \code{Authorization: Bearer <token>}; a call without a valid
+token is refused with 401, and every call is logged with the caller's name.
+
+\par\noindent\begin{tabularx}{\textwidth}{L{1.9cm}L{3.6cm}L{4.4cm}Y}
+\toprule
+\textbf{Group} & \textbf{Tool} & \textbf{Arguments} & \textbf{Mainly for} \\
+\midrule
+Queries & \code{list\_devices} & \code{zone\_id?} & both: inventory, units, ranges, GPS \\
+ & \code{get\_device\_key} & \code{device\_id} & Guardian: signature checks \\
+ & \code{get\_device\_state} & \code{device\_id} & both \\
+ & \code{get\_city\_state} & none & Brain: zones, active dispatches \\
+ & \code{get\_reading} & \code{reading\_id} & Guardian: look up evidence \\
+ & \code{get\_readings} & \code{device\_id?}, \code{since\_ts?}, \code{limit?} & both: catch up after a reconnect \\
+\midrule
+Actuation & \code{dispatch} & \code{incident\_type}, \code{zone\_id}, \code{idempotency\_key?} & Brain \\
+ & \code{set\_signal\_plan} & \code{device\_id}, \code{target\_state}, \code{idempotency\_key?} & Brain \\
+ & \code{set\_valve} & \code{device\_id}, \code{target\_state}, \code{idempotency\_key?} & Brain \\
+ & \code{switch\_grid} & \code{device\_id}, \code{target\_state}, \code{idempotency\_key?} & Brain \\
+ & \code{get\_command\_result} & \code{idempotency\_key} & Brain: did my command execute? \\
+\midrule
+Containment & \code{isolate\_device} & \code{device\_id} & Guardian \\
+ & \code{quarantine\_device} & \code{device\_id} & Guardian \\
+ & \code{reinstate\_device} & \code{device\_id} & Guardian \\
+ & \code{release\_device} & \code{device\_id} & Guardian \\
+ & \code{rollback\_reading} & \code{reading\_id} & Guardian \\
+\bottomrule
+\end{tabularx}
+
+\textbf{Allowed values.}
+\code{set\_signal\_plan}: \code{normal}, \code{green\_wave}, \code{red\_restriction}, \code{all\_red}, \code{adaptive}.
+\code{set\_valve}: \code{open}, \code{half}, \code{closed}, or a percentage such as \code{"40\%"}.
+\code{switch\_grid}: \code{grid\_a}, \code{grid\_b}, \code{island}, \code{shed}, \code{standby}.
+\code{dispatch} incident types: \code{medical\_surge}, \code{medical\_emergency}, \code{flood},
+\code{traffic\_accident}, \code{fire}, \code{blackout}, \code{air\_hazard}.
+
+\textbf{Replies and errors.} A success looks like
+\code{\{"status":"ok","device\_id":"z1-wl1","valve\_position":"open"\}}. Every error has the same shape,
+\code{\{"status":"error","code":"...","message":"...","allowed":[...]\}}, with codes such as
+\code{DEVICE\_NOT\_FOUND}, \code{WRONG\_DEVICE\_TYPE}, \code{INVALID\_TARGET\_STATE},
+\code{DEVICE\_CONTAINED} and \code{IDEMPOTENCY\_CONFLICT}. Sending the same \code{idempotency\_key}
+twice returns the first result instead of acting twice, so the Brain can safely retry after a timeout.
+
+\subsection{Containment: what happens to a device}
+An \textbf{isolated} or \textbf{quarantined} device keeps sending readings, marked with that status, so
+nobody loses sight of it, but it refuses every command (\code{DEVICE\_CONTAINED}). \code{reinstate\_device}
+or \code{release\_device} brings it back to \code{ok}. \code{rollback\_reading} marks one reading as
+rolled back after it is shown to be false. A device goes silent only during a link-drop attack.
+
+\subsection{What we can throw at you}
+Incidents change the real physics: rain storm, traffic accident, fire, grid overload, air hazard. Each
+one ends only when the right command arrives. Attacks change only what is broadcast, while the ledger
+keeps the truth. They are injected through a separate red-team API that no partner can reach.
+\par\noindent\begin{tabularx}{\textwidth}{L{3.0cm}Y}
+\toprule
+\code{device\_physical} & A false value with a valid signature (example: a 9.5 m flood at \code{z2-wl1} while the real level stays under 5 m and \code{z2-wl2} disagrees) \\
+\code{device\_key} & A stolen key signs an impossible value (example: 180 MW on a 120 MW feeder) \\
+\code{link} & Corrupted bytes, broken signature, replayed reading, 5 s delay, dropped frames \\
+\code{rogue} & A device id that is not in \code{list\_devices} \\
+\code{actuator} & A valve that answers \code{ok} but does nothing; the water keeps rising \\
+\code{sensor\_fault} & Stuck value, slow drift, or dropping to zero \\
+\bottomrule
+\end{tabularx}
+Each of our 11 scenarios (T1--T11 in the repo) starts with one command and writes its own log, so we can
+replay any of them during joint tests and on demo day.
+
+\subsection{What the Twin needs from you}
+\begin{itemize}
+\item \textbf{Guardian:} write one verdict per judged reading to \code{guardian.verdicts} (format in B.4),
+  call our containment tools when you decide to act, and tell us the name you want for your MCP token.
+\item \textbf{Brain:} send commands through our MCP tools with an \code{idempotency\_key}, and write each
+  decision (including the ones you hold back) to \code{brain.decisions} (format in B.4).
+\item \textbf{Both:} use \code{reading\_id} as evidence and \code{ts} (simulation time) for freshness.
+  Our console then draws the full chain on one timeline: reading, verdict, decision, actuator result.
+  That timeline is rule R3.
+\end{itemize}
+
+\subsection{If you are coming from a different Twin}
+Some of you built against another Twin in Phase 1, with readings over an HTTP event feed and a single
+\code{actuate} tool. The mapping below should make your adapter short.
+
+\par\noindent\begin{tabularx}{\textwidth}{L{5.2cm}Y}
+\toprule
+\textbf{Phase 1 name you may know} & \textbf{Our name} \\
+\midrule
+SSE feed \code{/events} & Kafka topic \code{twin.sensors} (B.5) \\
+\code{tick} / \code{timestamp} & \code{seq} / \code{ts} (simulation time in both cases) \\
+\code{sensor} / \code{channel} & \code{device\_id} / \code{device\_type} \\
+\code{run\_id} & not used; every scenario log has its own run id \\
+\code{list\_nodes}, \code{get\_city\_graph} & \code{list\_devices} (with GPS and zone), \code{get\_city\_state} \\
+\code{actuate(action, targets, ...)} & one tool per action: \code{set\_signal\_plan}, \code{set\_valve}, \code{switch\_grid}, \code{dispatch} \\
+\code{isolate\_sensor} & \code{isolate\_device}; \code{quarantine\_device}, \code{release\_device}, \code{rollback\_reading} are the same \\
+\code{preview\_action} (dry run) & not available; \code{get\_command\_result} confirms what executed \\
+\bottomrule
+\end{tabularx}
+
+\subsection{About new sensor types (earthquake, waste bins)}
+We looked at this seriously. A new sensor type is more than a new number: it needs its own physics, a
+change to the reading format that all three layers must adopt, new attacks, scenarios and tests on our
+side, and new handling in both of your layers. With two weeks left and Kafka to set up for everyone, we
+would rather make the five required types work end to end across the three layers, because that is
+what the jury scores. So our answer is:
+\begin{itemize}
+\item \textbf{Earthquake: no.} A quake would have to change every other sensor's physics (pipes, grid,
+  traffic, calls). That is a redesign, not an addition.
+\item \textbf{Waste-bin fill level: possible as a bonus}, only after our first full three-layer run
+  passes. It has simple physics (bins fill during the day, empty when a collection is dispatched) and
+  fits our existing \code{dispatch} tool. We will confirm once that milestone is reached.
+\end{itemize}
+
+\subsection{To agree on together}
+\begin{enumerate}
+\item \textbf{Action approval.} One Phase 1 design had the Guardian sign a one-time token that the Twin
+  checked before any command. Today our Twin authorizes by caller token, and the Guardian acts through
+  containment. Let us decide together whether we add token checks, and who signs them.
+\item \textbf{Where the broker runs for joint tests.} On the same Wi-Fi it works directly. From
+  different places we suggest Tailscale (free): the host machine's Tailscale IP becomes \code{HOST\_IP}.
+\item \textbf{Message formats} for \code{guardian.verdicts} and \code{brain.decisions} (our proposal is in B.4).
+\item \textbf{Dates:} first connection check this week, first full scenario run by 4 December,
+  interfaces frozen on 9 December, submission on 11 December.
+\end{enumerate}
+
+%==================================================================
+\section{Part B: The shared Kafka broker}
+
+\subsection{Why Kafka, and what goes through it}
+Kafka carries the streams: many small messages that several layers read at their own pace. If your
+layer is slow or restarts, nothing is lost; you continue from where you stopped. Request and reply
+(commands, containment, key lookups) stays on MCP, because those need an immediate answer.
+
+\par\noindent\begin{tabularx}{\textwidth}{L{3.2cm}L{2.2cm}L{3.2cm}Y}
+\toprule
+\textbf{Topic} & \textbf{Written by} & \textbf{Read by} & \textbf{Content} \\
+\midrule
+\code{twin.sensors} & Twin & Guardian, Brain & Every signed reading, 420/s, 6 partitions \\
+\code{guardian.verdicts} & Guardian & Brain, Twin & One verdict per judged reading \\
+\code{brain.decisions} & Brain & Twin, Guardian & One entry per decision, sent or held \\
+\bottomrule
+\end{tabularx}
+
+\subsection{How it is secured}
+\begin{itemize}
+\item \textbf{Encrypted:} every client connection uses TLS. Your client checks the broker's certificate
+  against \code{ca.crt}, so nobody can impersonate the broker or read the traffic.
+\item \textbf{One login per team:} users \code{twin}, \code{guardian} and \code{brain}, each with its own
+  random 48-character password. The password only travels inside TLS.
+\item \textbf{Least privilege:} each team may write only its own topic and read only what it needs.
+  Topics cannot be created by clients. Consumer group ids must start with your team name and a dash.
+\item \textbf{We tested the refusals:} the Brain or the Guardian writing to \code{twin.sensors}, a wrong
+  password, a client without TLS, and a client without \code{ca.crt} are all rejected.
+\end{itemize}
+This setup is inspired by our Phase 1 Guardian's broker (per-team logins and permissions) and adds TLS
+encryption on top.
+
+\subsection{What you receive from us}
+Privately, never in the repo or a group chat: the file \code{ca.crt} (the same for everyone) and your own
+password file (\code{guardian.password} or \code{brain.password}). We also give you the broker address,
+\code{HOST\_IP:9094}. The scripts and the connection check live in the repo under \code{infra/kafka/}.
+
+\subsection{Message formats for your topics (proposal)}
+Our console already reads these field names, so if you keep them, your verdicts and decisions appear on
+the shared timeline without extra work.
+\begin{Verbatim}
+guardian.verdicts
+{"verdict_id":"v-6f1c...","reading_id":"r-z2-wl1-10813","device_id":"z2-wl1",
+ "verdict":"untrusted","score":0.12,"reason":"z2-wl2 next to it reads 4.1 m",
+ "ts":"2026-10-17T18:00:24Z"}
+
+brain.decisions
+{"decision_id":"d-91ab...","incident":"flood","zone_id":"zone-2","action":"set_valve",
+ "target":"z2-wl1","params":{"target_state":"open"},"evidence":["r-z2-wl1-10813"],
+ "status":"held","reason":"evidence untrusted by the Guardian","ts":"2026-10-17T18:00:25Z"}
+\end{Verbatim}
+\code{verdict} is \code{trusted}, \code{degraded} or \code{untrusted}. \code{status} is \code{sent},
+\code{held} or \code{refused}. \code{ts} is the simulation time of the evidence. Use the
+\code{device\_id} (or the target) as the Kafka key.
+
+\subsection{Connect your layer, step by step}
+\textbf{1. Install the client library} (Python 3.10 or newer):
+\begin{Verbatim}
+pip install "confluent-kafka>=2.6" cryptography
+\end{Verbatim}
+\textbf{2. Save the files} in a \code{secrets/} folder in your layer and add \code{secrets/} to your
+\code{.gitignore} before anything else.
+
+\textbf{3. Check that your machine can reach the broker:}
+\begin{Verbatim}
+Windows:      Test-NetConnection <HOST_IP> -Port 9094
+macOS/Linux:  nc -vz <HOST_IP> 9094
+\end{Verbatim}
+\textbf{4. Run our connection check.} It logs in as your team, writes one test message to your topic
+and reads from a topic you are allowed to read. The last line must be \code{CONNECTION CHECK PASSED}.
+\begin{Verbatim}
+python check_connection.py --user guardian --password-file secrets/guardian.password \
+    --ca secrets/ca.crt --bootstrap <HOST_IP>:9094
+\end{Verbatim}
+\textbf{5. Use the same settings in your code.} A consumer and a producer for the Guardian:
+\begin{Verbatim}
+import json, os
+from confluent_kafka import Consumer, Producer
+
+def kafka_conf():
+    with open(os.environ["KAFKA_PASSWORD_FILE"], encoding="utf-8") as f:
+        password = f.read().strip()
+    return {"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP_SERVERS"],   # HOST_IP:9094
+            "security.protocol": "SASL_SSL", "sasl.mechanism": "PLAIN",
+            "sasl.username": os.environ["KAFKA_USERNAME"],               # guardian
+            "sasl.password": password,
+            "ssl.ca.location": os.environ["KAFKA_SSL_CA_LOCATION"]}      # secrets/ca.crt
+
+consumer = Consumer({**kafka_conf(), "group.id": "guardian-scorer",
+                     "auto.offset.reset": "latest"})
+consumer.subscribe(["twin.sensors"])
+producer = Producer({**kafka_conf(), "acks": "all", "enable.idempotence": True})
+
+while True:
+    msg = consumer.poll(1.0)
+    if msg is None or msg.error():
+        continue
+    reading = json.loads(msg.value())
+    verdict = {"verdict_id": "...", "reading_id": reading["reading_id"],
+               "device_id": reading["device_id"], "verdict": "trusted",
+               "score": 0.95, "reason": "consistent with neighbours", "ts": reading["ts"]}
+    producer.produce("guardian.verdicts", json.dumps(verdict).encode(),
+                     key=reading["device_id"])
+    producer.poll(0)
+\end{Verbatim}
+For the Brain, change the username to \code{brain}, subscribe to \code{twin.sensors} and
+\code{guardian.verdicts} with a group id such as \code{brain-planner}, and produce to \code{brain.decisions}.
+
+\subsection{If something goes wrong}
+\par\noindent\begin{tabularx}{\textwidth}{L{5.0cm}Y}
+\toprule
+\textbf{You see} & \textbf{It means / do this} \\
+\midrule
+\code{Message timed out}, \code{Connection refused} & Wrong \code{HOST\_IP}, the broker is not running, or a firewall blocks TCP 9094. Repeat step 3. \\
+\code{SSL handshake failed}, \code{certificate verify failed} & Wrong \code{ca.crt}, or the broker certificate was made for another IP. Tell us. \\
+\code{Authentication failed} & Wrong username, or extra spaces in the password file. \\
+\code{TOPIC\_AUTHORIZATION\_FAILED} & You wrote or read a topic your team has no right to (table B.1). \\
+\code{GROUP\_AUTHORIZATION\_FAILED} & Your group id does not start with \code{guardian-} or \code{brain-}. \\
+Nothing arrives on \code{twin.sensors} & The Twin is not running yet, or you use \code{latest} and joined after the last message. Try \code{earliest}. \\
+\bottomrule
+\end{tabularx}
+Please never work around an error by weakening security (no plaintext, no disabled certificate check).
+Send us the exact error instead; it is usually a one-line fix.
+
+\subsection{Running your own copy for solo tests}
+You can run the same broker on your own machine to develop without us: in \code{infra/kafka/}, set
+\code{HOST\_IP=127.0.0.1} in \code{.env}, run \code{./scripts/gen-secrets.sh}, then
+\code{docker compose --env-file .env up -d}. It creates the same topics and permissions with local
+passwords. Our Twin can stream into it too (we will share the command), or you can use the readings
+example above as test input.
+
+\subsection{Prompt for your AI assistant}
+The same prompt is in the repo as \code{AI\_SETUP\_PROMPT.md}, which is easier to copy. Replace the
+values in angle brackets. Give the assistant the path to your password file, never the password itself.
+\begin{Verbatim}[fontsize=\scriptsize]
+You are connecting our layer of the TSYP14 Triplet C smart-city system to the shared Kafka broker.
+Our layer is: <guardian OR brain>
+Broker address: <HOST_IP>:9094
+Files we received privately from the Twin team, saved under secrets/ (git-ignored):
+  secrets/ca.crt  and  secrets/<user>.password  (never print, log or commit the password)
+
+Rules:
+- Use confluent-kafka (pip install "confluent-kafka>=2.6").
+- Every client uses: security.protocol=SASL_SSL, sasl.mechanism=PLAIN, sasl.username=<user>,
+  sasl.password=<contents of the password file, stripped>, ssl.ca.location=secrets/ca.crt.
+  Never use PLAINTEXT, never disable certificate checks, never hard-code the password.
+- Read KAFKA_BOOTSTRAP_SERVERS, KAFKA_USERNAME, KAFKA_PASSWORD_FILE, KAFKA_SSL_CA_LOCATION from the
+  environment; document them in .env.example.
+- Topics exist already; never create topics. Permissions:
+    guardian: reads twin.sensors, brain.decisions; writes guardian.verdicts
+    brain:    reads twin.sensors, guardian.verdicts; writes brain.decisions
+- Consumer group ids must start with "<user>-" (e.g. guardian-scorer, brain-planner).
+- Producers: acks=all, enable.idempotence=true, key=device_id, value=UTF-8 JSON under 1 KB.
+
+Formats:
+- twin.sensors (read): {"reading_id","device_id","device_type","ts","seq","value","unit",
+  "location","status","sig"}. ts is SIMULATION time. Verify sig: drop "sig", json.dumps with
+  sort_keys=True and separators=(",",":"), UTF-8, Ed25519 verify with the key from the Twin MCP
+  tool get_device_key(device_id) (base64, 32 bytes), cached per device.
+- guardian.verdicts: {"verdict_id","reading_id","device_id","verdict":"trusted|degraded|untrusted",
+  "score","reason","ts"}
+- brain.decisions: {"decision_id","incident","zone_id","action","target","params","evidence":[reading_ids],
+  "status":"sent|held|refused","reason","ts"}
+
+Tasks:
+1. Create kafka_io.py with make_producer() and make_consumer(group_suffix, topics) built from env.
+2. Wire it into our layer: consume our input topics, produce our output topic in the formats above.
+   Keep our existing logic; only change how messages arrive and leave.
+3. Run: python check_connection.py --user <user> --password-file secrets/<user>.password
+   --ca secrets/ca.crt --bootstrap <HOST_IP>:9094   and paste the output (must end PASSED).
+4. Make sure secrets/ and .env are git-ignored; show git status.
+5. Add a short README section on pointing our layer at the broker.
+On errors: timeout = IP/firewall/broker down; SSL error = wrong ca.crt; auth failed = wrong
+password file; TOPIC/GROUP_AUTHORIZATION_FAILED = wrong topic or group prefix.
+Never weaken security to get past an error. Stop and report the exact error.
+\end{Verbatim}
+
+\subsection{What we do on our side (for reference)}
+We generate the certificate and the passwords once with \code{gen-secrets.sh}, start the broker with
+Docker, and a one-shot init container creates the three topics and all permissions. Only TCP port 9094
+is open to the network. If the host IP changes, we reissue the broker certificate; your \code{ca.crt}
+and passwords stay the same.
+
+\vspace{6pt}
+\textbf{Questions?} Ask in the group chat. We would rather answer early than debug the night before.
+
+\end{document}
