@@ -6,7 +6,7 @@
 #   --live           the Triplet C Twin (settings in ..\.env); the axis engines start with their own stand-ins
 #   --mock-guardian  with --live: the Brain's built-in Guardian stand-in instead of guardian.verdicts on Kafka
 #   --with-mock      with --live: also a mock-only Brain (8510) and its control center (8766)
-#   --with-transport also the transport engine and its stand-ins (needs SUMO installed)
+#   --no-transport   skip the transport engine and its stand-ins (they need SUMO installed)
 param([string]$Command = "start", [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 
 $ErrorActionPreference = "Stop"
@@ -59,7 +59,7 @@ switch ($Command.ToLower()) {
 $Live = $Rest -contains "--live" -or $Rest -contains "--kafka"
 $MockGuardian = $Rest -contains "--mock-guardian"
 $WithMock = $Rest -contains "--with-mock"
-$WithTransport = $Rest -contains "--with-transport"   # the transport engine needs SUMO: off unless asked
+$WithTransport = -not ($Rest -contains "--no-transport")   # the transport engine needs SUMO: --no-transport skips it
 
 if (Test-Path $PidFile) { Write-Host "Already started: stopping the previous run first."; Stop-All }
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { Write-Host "Python was not found on the PATH."; exit 1 }
@@ -115,7 +115,7 @@ if ($WithTransport) {
     Start-Hidden "transport-mock-twin" $T "python -m mocks.mock_twin"
     Start-Hidden "transport-mock-guardian" $T "python -m mocks.mock_guardian"
     Start-Hidden "transport-engine" $T "call `"$T\run_city.bat`""
-} else { Write-Host "  transport engine      skipped (needs SUMO; add --with-transport)" }
+} else { Write-Host "  transport engine      skipped (--no-transport)" }
 $env:BRAIN_CONFIG = $polBrain; $env:MOCKS_CONFIG = $polMocks
 Start-Hidden "pollution-engine" $P "python -m pip install --quiet -r requirements.txt && python -m demo.live --no-browser"
 Remove-Item Env:BRAIN_CONFIG, Env:MOCKS_CONFIG
