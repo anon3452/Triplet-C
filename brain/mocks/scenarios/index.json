@@ -1,0 +1,58 @@
+{
+  "groups": [
+    {
+      "axis": "emergency",
+      "title": "Emergency",
+      "scenarios": [
+        "T02",
+        "T03",
+        "T06",
+        "T11",
+        "EM03",
+        "EM04"
+      ]
+    },
+    {
+      "axis": "transportation",
+      "title": "Transportation",
+      "scenarios": [
+        "T10",
+        "TR01",
+        "TR02"
+      ]
+    },
+    {
+      "axis": "pollution",
+      "title": "Pollution",
+      "scenarios": [
+        "T04",
+        "T07",
+        "PO02",
+        "PO03"
+      ]
+    },
+    {
+      "axis": "energy",
+      "title": "Energy",
+      "scenarios": [
+        "T05",
+        "T09",
+        "EN01",
+        "EN02"
+      ]
+    },
+    {
+      "axis": "system",
+      "title": "System",
+      "scenarios": [
+        "T01",
+        "T08",
+        "SY01",
+        "SY02",
+        "SY03",
+        "SY04",
+        "CF01"
+      ]
+    }
+  ]
+}

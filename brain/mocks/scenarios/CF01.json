@@ -1,0 +1,85 @@
+{
+  "id": "CF01",
+  "name": "Conflicting goals: closed flooded road vs green wave (mock city)",
+  "axis": "system",
+  "city": "phase1",
+  "agent_params": {
+    "emergency": {
+      "close_roads_on_flood": true
+    }
+  },
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "A storm floods zone-2 (the port): emergency opens the valves and closes the zone's roads (all red). Then the evening rush reaches zone-2 and the queue in front of the closed roads looks like a jam to transportation, which wants a green wave on the same cameras.",
+  "expected": {
+    "twin": "zone-2 water rises past 7 m; the rush pushes z2-tc1/tc2 above 140 veh/min (the queue in front of the closed road).",
+    "brain": "Emergency: valves open and z2-tc1/tc2 all red. Transportation asks for green_wave on them: refused, and the conflict is logged with the rule that decides it (axis priority emergency > energy > pollution > transportation): safety wins over traffic flow. The cameras stay all red. The closed roads' low traffic is not taken for a crash: no medical dispatch."
+  },
+  "duration_s": 2400,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-2"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "rain_storm",
+      "zone_id": "zone-2",
+      "intensity": 3.0,
+      "duration_s": 1800
+    },
+    {
+      "at": 1300,
+      "do": "inject_event",
+      "type": "rush_hour",
+      "zone_id": "zone-2",
+      "intensity": 1.0,
+      "duration_s": 600
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "set_valve",
+      "device": "z2-wl1",
+      "state": "open"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z2-tc1",
+      "state": "all_red"
+    },
+    {
+      "expect": "conflict"
+    },
+    {
+      "expect": "record",
+      "kind": "conflict",
+      "contains": "rule: axis priority"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "set_signal_plan",
+      "device": "z2-tc1",
+      "state": "green_wave"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "set_signal_plan",
+      "device": "z2-tc2",
+      "state": "green_wave"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch",
+      "zone": "zone-2",
+      "state": "medical_emergency"
+    }
+  ]
+}

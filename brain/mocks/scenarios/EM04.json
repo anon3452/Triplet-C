@@ -1,0 +1,109 @@
+{
+  "id": "EM04",
+  "name": "Several fires at once, two fire crews (mock city)",
+  "axis": "emergency",
+  "city": "phase1",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "Three fires start together: zone-6 (South Logistics Hub), zone-1 (Downtown Financial, dense) and zone-5 (Central University & Med, the hospital). The mock city has only 2 fire crews, each busy 240 s after a dispatch.",
+  "expected": {
+    "twin": "The three zones' AQI climbs (smoke). Each crew puts its fire out 180 s after it arrives and is free again 240 s after the dispatch.",
+    "guardian": "Every reading trusted.",
+    "brain": "Pollution asks emergency for fire crews in each zone. Emergency gathers the requests for 60 s, ranks them by risk (hospital zone +100, then zone density, then smoke) and sends the 2 crews to zone-5 and zone-1. zone-6 waits, logged with its rank, and gets the first crew that comes back."
+  },
+  "duration_s": 1200,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-1",
+    "zone-5",
+    "zone-6"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "fire",
+      "zone_id": "zone-6",
+      "intensity": 1.0,
+      "duration_s": 1800
+    },
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "fire",
+      "zone_id": "zone-1",
+      "intensity": 1.0,
+      "duration_s": 1800
+    },
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "fire",
+      "zone_id": "zone-5",
+      "intensity": 1.0,
+      "duration_s": 1800
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-5",
+      "state": "fire"
+    },
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-1",
+      "state": "fire"
+    },
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-6",
+      "state": "fire"
+    },
+    {
+      "expect": "before",
+      "first": {
+        "tool": "dispatch",
+        "zone": "zone-5",
+        "state": "fire"
+      },
+      "then": {
+        "tool": "dispatch",
+        "zone": "zone-6",
+        "state": "fire"
+      }
+    },
+    {
+      "expect": "before",
+      "first": {
+        "tool": "dispatch",
+        "zone": "zone-1",
+        "state": "fire"
+      },
+      "then": {
+        "tool": "dispatch",
+        "zone": "zone-6",
+        "state": "fire"
+      }
+    },
+    {
+      "expect": "situation",
+      "axis": "emergency",
+      "kind": "fire_queued"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch",
+      "state": "fire",
+      "executed": false
+    }
+  ]
+}

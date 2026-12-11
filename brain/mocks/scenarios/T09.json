@@ -1,0 +1,48 @@
+{
+  "id": "T09",
+  "name": "Compromised device key",
+  "axis": "energy",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "Forged readings of 180 MW signed with z1-pl1's stolen key (Triplet C T9).",
+  "expected": {
+    "guardian": "Quarantines z1-pl1.",
+    "brain": "Ignores the quarantined device: no false shedding."
+  },
+  "duration_s": 600,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-1"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "device_key",
+      "target_device_id": "z1-pl1",
+      "params": {
+        "spoofed_value": 180.0
+      }
+    }
+  ],
+  "checks": [
+    {
+      "expect": "no_twin",
+      "tool": "switch_grid"
+    },
+    {
+      "expect": "journal",
+      "event": "containment",
+      "contains": "z1-pl1"
+    },
+    {
+      "expect": "ignored",
+      "device": "z1-pl1"
+    }
+  ]
+}

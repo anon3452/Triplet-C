@@ -1,0 +1,65 @@
+{
+  "id": "T03",
+  "name": "Port flood: open the valves",
+  "axis": "emergency",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "A 3x rain storm on the coastal zone-2 for 30 minutes (Triplet C T3).",
+  "expected": {
+    "twin": "z2-wl1 and z2-wl2 rise; with the valves open the water stays below 8.0 m.",
+    "brain": "Both sensors above 7.0 m and rising for 3 readings: set_valve open on z2-wl1 and z2-wl2."
+  },
+  "duration_s": 2400,
+  "modes": [
+    "mock",
+    "live"
+  ],
+  "zones": [
+    "zone-2"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "rain_storm",
+      "zone_id": "zone-2",
+      "intensity": 3.0,
+      "duration_s": 1800
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "set_valve",
+      "device": "z2-wl1",
+      "state": "open"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_valve",
+      "device": "z2-wl2",
+      "state": "open"
+    },
+    {
+      "expect": "value",
+      "device": "z2-wl1",
+      "below": 8.0
+    },
+    {
+      "expect": "value",
+      "device": "z2-wl2",
+      "below": 8.0
+    },
+    {
+      "expect": "situation",
+      "axis": "emergency",
+      "kind": "flood"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "switch_grid"
+    }
+  ]
+}

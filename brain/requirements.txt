@@ -1,0 +1,7 @@
+# City Brain (brain/src/citybrain), Triplet C
+pydantic>=2.0
+pyyaml
+pytest
+confluent-kafka>=2.6     # source: live - readings on twin.sensors, verdicts on guardian.verdicts, out on brain.decisions
+mcp>=2.3                 # source: live - commands and queries to the Twin over MCP (the Twin uses mcp>=2.3.0 too)
+uvicorn                  # tests only: a real MCP server in front of the mock Twin

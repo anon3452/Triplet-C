@@ -1,0 +1,55 @@
+{
+  "id": "T05",
+  "name": "Grid overload: shed before the blackout",
+  "axis": "energy",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "An industrial surge pushes substation z3-pl1 above 108 MW (Triplet C T5).",
+  "expected": {
+    "twin": "z3-pl1 above 108 MW; with a shed the overload resolves and no blackout occurs.",
+    "brain": "Energy: z3-pl1 above 108 MW for 2 readings (or its trend reaching 114 MW within 45 s): switch_grid shed; grid_a once below 90 MW."
+  },
+  "duration_s": 900,
+  "modes": [
+    "mock",
+    "live"
+  ],
+  "zones": [
+    "zone-3"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "grid_overload",
+      "zone_id": "zone-3",
+      "intensity": 1.5,
+      "duration_s": 600
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "switch_grid",
+      "device": "z3-pl1",
+      "state": "shed"
+    },
+    {
+      "expect": "journal",
+      "event": "event_resolved",
+      "contains": "actuation:switch_grid"
+    },
+    {
+      "expect": "no_journal",
+      "event": "event_escalated"
+    },
+    {
+      "expect": "twin",
+      "tool": "switch_grid",
+      "device": "z3-pl1",
+      "state": "grid_a"
+    }
+  ]
+}

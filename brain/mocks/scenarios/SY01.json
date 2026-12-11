@@ -1,0 +1,63 @@
+{
+  "id": "SY01",
+  "name": "A partner sends malformed messages",
+  "axis": "system",
+  "layers": [
+    "City Brain"
+  ],
+  "description": "Garbage and an event with an unknown device id are pushed over the network.",
+  "expected": {
+    "brain": "Both refused with a readable reason; nothing else changes."
+  },
+  "duration_s": 120,
+  "modes": [
+    "mock",
+    "live"
+  ],
+  "zones": [],
+  "steps": [
+    {
+      "at": 10,
+      "do": "push_raw",
+      "body": "{not json"
+    },
+    {
+      "at": 12,
+      "do": "push_event",
+      "event": {
+        "type": "reading",
+        "origin": {
+          "layer": "twin",
+          "device_id": "flood sensor 2",
+          "family": "water_level",
+          "kind": "sensor"
+        },
+        "location": {
+          "zone": "zone-2"
+        },
+        "readings": {
+          "level": {
+            "value": 9.9,
+            "unit": "meters"
+          }
+        }
+      }
+    }
+  ],
+  "checks": [
+    {
+      "expect": "record",
+      "kind": "error",
+      "contains": "not JSON"
+    },
+    {
+      "expect": "record",
+      "kind": "error",
+      "contains": "not a Twin device id"
+    },
+    {
+      "expect": "max_actions",
+      "value": 0
+    }
+  ]
+}

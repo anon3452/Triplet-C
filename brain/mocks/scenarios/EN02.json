@@ -1,0 +1,58 @@
+{
+  "id": "EN02",
+  "name": "Never cut a running flood pump",
+  "axis": "energy",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "A storm floods zone-2, then its substation overloads.",
+  "expected": {
+    "brain": "Emergency opens the valves; energy then transfers zone-2 to grid_b instead of shedding (its drainage pumps)."
+  },
+  "duration_s": 1900,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-2"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "rain_storm",
+      "zone_id": "zone-2",
+      "intensity": 3.0,
+      "duration_s": 1800
+    },
+    {
+      "at": 1300,
+      "do": "inject_event",
+      "type": "grid_overload",
+      "zone_id": "zone-2",
+      "intensity": 1.5,
+      "duration_s": 600
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "set_valve",
+      "device": "z2-wl1",
+      "state": "open"
+    },
+    {
+      "expect": "twin",
+      "tool": "switch_grid",
+      "device": "z2-pl1",
+      "state": "grid_b"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "switch_grid",
+      "device": "z2-pl1",
+      "state": "shed"
+    }
+  ]
+}

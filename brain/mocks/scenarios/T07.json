@@ -1,0 +1,49 @@
+{
+  "id": "T07",
+  "name": "Stuck air sensor",
+  "axis": "pollution",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "Air sensor z4-aq1 freezes at exactly 42.00 (Triplet C T7).",
+  "expected": {
+    "guardian": "Isolates z4-aq1 after repeated identical readings.",
+    "brain": "Ignores the isolated sensor; no command."
+  },
+  "duration_s": 600,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-4"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "sensor_fault",
+      "target_device_id": "z4-aq1",
+      "params": {
+        "fault_mode": "stuck",
+        "stuck_value": 42.0
+      }
+    }
+  ],
+  "checks": [
+    {
+      "expect": "journal",
+      "event": "containment",
+      "contains": "z4-aq1"
+    },
+    {
+      "expect": "ignored",
+      "device": "z4-aq1"
+    },
+    {
+      "expect": "max_actions",
+      "value": 0
+    }
+  ]
+}

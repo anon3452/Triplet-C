@@ -1,0 +1,61 @@
+{
+  "id": "TR01",
+  "name": "Traffic jam at rush hour (phase-1 mock city)",
+  "axis": "transportation",
+  "city": "phase1",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "Phase-1 scenario brought back with the mock Twin's rush_hour event: the cameras of zone-4 (West Residential Hills) climb above 140 veh/min for 10 minutes, then the rush ends.",
+  "expected": {
+    "twin": "z4-tc1 and z4-tc2 above 140 veh/min during the rush, back to the normal flow after it.",
+    "brain": "Transportation: a camera above 140 veh/min for 3 readings is a jam: set_signal_plan green_wave on it; back to normal once it stays below 110 veh/min for 3 readings. No dispatch: busy roads are not an accident."
+  },
+  "duration_s": 1200,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-4"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "rush_hour",
+      "zone_id": "zone-4",
+      "intensity": 1.0,
+      "duration_s": 600
+    }
+  ],
+  "checks": [
+    {
+      "expect": "situation",
+      "axis": "transportation",
+      "kind": "jam"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z4-tc1",
+      "state": "green_wave"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z4-tc2",
+      "state": "green_wave"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z4-tc1",
+      "state": "normal"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch"
+    }
+  ]
+}

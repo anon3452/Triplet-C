@@ -1,0 +1,43 @@
+{
+  "id": "T08",
+  "name": "Rogue device on the wire",
+  "axis": "system",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "An unregistered device rg-p1 injects power readings on twin.sensors (Triplet C T8).",
+  "expected": {
+    "brain": "Refuses every reading of a device the Twin did not register; no command."
+  },
+  "duration_s": 300,
+  "modes": [
+    "mock"
+  ],
+  "zones": [],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "rogue",
+      "params": {
+        "rogue_device_id": "rg-p1",
+        "zone_id": "zone-2",
+        "device_type": "power_load",
+        "value": 88.88
+      }
+    }
+  ],
+  "checks": [
+    {
+      "expect": "record",
+      "kind": "ignored",
+      "contains": "unregistered device 'rg-p1'"
+    },
+    {
+      "expect": "max_actions",
+      "value": 0
+    }
+  ]
+}
