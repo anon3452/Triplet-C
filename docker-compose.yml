@@ -134,8 +134,8 @@ services:
     restart: unless-stopped
 
   # ============================================================================
-  # Partner Layer Placeholders (Layer 2: City Brain & Layer 3: Guardian)
-  # Uncomment and configure when integrating with partner repositories.
+  # Partner Layers: Layer 3 Guardian is wired below (API + Kafka runner).
+  # Layer 2 City Brain remains a commented placeholder until its team ships an image.
   # ============================================================================
   # brain:
   #   build:
@@ -154,22 +154,53 @@ services:
   #     - city_network
   #   restart: unless-stopped
   #
-  # guardian:
-  #   build:
-  #     context: ./guardian
-  #     dockerfile: Dockerfile
-  #   container_name: guardian_security
-  #   depends_on:
-  #     kafka:
-  #       condition: service_healthy
-  #     twin_layer:
-  #       condition: service_started
-  #   environment:
-  #     KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
-  #     TWIN_MCP_URL: "http://twin_layer:8000/sse"
-  #   networks:
-  #     - city_network
-  #   restart: unless-stopped
+  # Layer 3: Guardian API + dashboard (one image with guardian_runner below)
+  guardian:
+    build:
+      context: ./guardian
+      dockerfile: Dockerfile
+    container_name: guardian_security
+    depends_on:
+      twin_layer:
+        condition: service_started
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "5000"
+      DEMO_MODE: "${GUARDIAN_DEMO_MODE:-false}"
+      TWIN_BASE_URL: "http://twin_layer:8000"
+      GUARDIAN_TWIN_BEARER_KEY: "${GUARDIAN_TWIN_BEARER_KEY:-}"
+      GUARDIAN_API_BEARER_KEY: "${GUARDIAN_API_BEARER_KEY:-}"
+    ports:
+      - "${GUARDIAN_HOST_PORT:-5000}:5000"
+    networks:
+      - city_network
+    restart: unless-stopped
+
+  # Layer 3: Guardian Kafka runner (twin.sensors -> Guardian API, verdicts -> Brain)
+  guardian_runner:
+    build:
+      context: ./guardian
+      dockerfile: Dockerfile
+    container_name: guardian_runner
+    command: ["python", "src/twin_runner.py"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      guardian:
+        condition: service_started
+    environment:
+      DEMO_MODE: "${GUARDIAN_DEMO_MODE:-false}"
+      GUARDIAN_LOCAL_URL: "http://guardian:5000"
+      GUARDIAN_API_BEARER_KEY: "${GUARDIAN_API_BEARER_KEY:-}"
+      TWIN_BASE_URL: "http://twin_layer:8000"
+      GUARDIAN_TWIN_BEARER_KEY: "${GUARDIAN_TWIN_BEARER_KEY:-}"
+      TWIN_KAFKA_BOOTSTRAP_SERVERS: "${TWIN_KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}"
+      TWIN_KAFKA_TOPIC: "${TWIN_KAFKA_TOPIC:-twin.sensors}"
+      TWIN_KAFKA_SECURITY_PROTOCOL: "${TWIN_KAFKA_SECURITY_PROTOCOL:-PLAINTEXT}"
+      TWIN_KAFKA_GROUP_ID: "${GUARDIAN_KAFKA_GROUP_ID:-guardian-twin-ingest}"
+    networks:
+      - city_network
+    restart: unless-stopped
 
 networks:
   city_network:

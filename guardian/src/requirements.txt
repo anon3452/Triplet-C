@@ -1,0 +1,13 @@
+joblib==1.6.0
+numpy==2.5.4
+pandas==2.3.3
+scikit-learn==1.7.2
+mcp==2.3.0
+fastapi==0.142.2
+uvicorn==0.54.0
+pydantic==2.13.5
+pydantic-settings==2.15.0
+sse-starlette==3.5.0
+cryptography==50.0.2
+pytest==9.1.1
+confluent-kafka>=2.16.0
