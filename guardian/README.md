@@ -1,4 +1,4 @@
-# Guardian (9antra)
+# Guardian
 
 Guardian evaluates sensor trust, checks action intent against policy, and coordinates containment through Twin. Brain plans responses; Twin remains authoritative for device state and physical action execution. The Random Forest output is advisory and has zero numeric weight in Guardian trust.
 

@@ -1,4 +1,4 @@
-# Guardian interface | 9antra
+# Guardian interface
 
 **IMPLEMENTED AND TESTED LOCALLY:** Brain verdict/authorization, per-peer bearer checks, Twin ingestion/discovery, g1 token issue/verification, real in-process MCP 2.3.0 test peer, Twin containment routes (below). **NOT YET IMPLEMENTED / NOT JOINTLY TESTED:** Twin-side g1 token verification (D4 open), `guardian.verdicts` Kafka publication (verdicts currently go to the configured Brain HTTP endpoint), Brain↔Twin action-schema bridge.
 

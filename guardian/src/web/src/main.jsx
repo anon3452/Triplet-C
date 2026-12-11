@@ -109,7 +109,7 @@ function App() {
             </div>
           </section>
 
-          <footer><span><span className="footer-mark"><Shield size={13} /></span> Guardian <span className="footer-sep">/</span> 9antra</span><span>LIVE TWIN PIPELINE <i /> Auto-refreshes every 3s</span><span className="footer-lock">MCP tool calls stay on this laptop</span></footer>
+          <footer><span><span className="footer-mark"><Shield size={13} /></span> Guardian</span><span>LIVE TWIN PIPELINE <i /> Auto-refreshes every 3s</span><span className="footer-lock">MCP tool calls stay on this laptop</span></footer>
         </div>
       </main>
     </div>
