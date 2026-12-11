@@ -1,0 +1,61 @@
+{
+  "id": "T02",
+  "name": "Traffic accident: dispatch medical",
+  "axis": "emergency",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "A severe crash at camera z1-tc1: its flow collapses while the zone's emergency calls surge (Triplet C T2).",
+  "expected": {
+    "twin": "z1-tc1 flow drops, z1-ec1 calls >= 6; the accident resolves after the dispatch.",
+    "brain": "Emergency sees the call surge, asks transportation for camera evidence (A2A road_status), finds z1-tc1 collapsed and dispatches medical_emergency to zone-1; transportation keeps the zone's other camera on green wave."
+  },
+  "duration_s": 900,
+  "modes": [
+    "mock",
+    "live"
+  ],
+  "zones": [
+    "zone-1"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "traffic_accident",
+      "zone_id": "zone-1",
+      "device_id": "z1-tc1",
+      "intensity": 2.0,
+      "duration_s": 600
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-1",
+      "state": "medical_emergency"
+    },
+    {
+      "expect": "record",
+      "kind": "a2a",
+      "contains": "road_status completed: z1-tc1"
+    },
+    {
+      "expect": "situation",
+      "axis": "emergency",
+      "kind": "accident"
+    },
+    {
+      "expect": "journal",
+      "event": "event_resolved",
+      "contains": "dispatch:"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch",
+      "zone": "zone-2"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "SY02",
+  "name": "The link to the Twin drops and comes back",
+  "axis": "system",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "The Brain's link to the Twin is cut for 120 simulated seconds.",
+  "expected": {
+    "brain": "Says the Twin is unreachable, keeps running, reconnects; no command meanwhile."
+  },
+  "duration_s": 400,
+  "modes": [
+    "mock",
+    "live"
+  ],
+  "zones": [],
+  "steps": [
+    {
+      "at": 60,
+      "do": "cut_link",
+      "seconds": 120
+    }
+  ],
+  "checks": [
+    {
+      "expect": "system",
+      "contains": "unreachable"
+    },
+    {
+      "expect": "system",
+      "contains": "connected"
+    },
+    {
+      "expect": "max_actions",
+      "value": 0
+    }
+  ]
+}

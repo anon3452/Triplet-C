@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Triplet C · City Brain report</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 16mm 16mm; }
+  body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 9.6pt; line-height: 1.38; color: #111; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 4pt; }
+  h2 { font-size: 12pt; margin: 11pt 0 4pt; border-bottom: 1px solid #999; padding-bottom: 2pt; }
+  h3 { font-size: 10pt; margin: 8pt 0 3pt; }
+  p { margin: 0 0 5pt; }
+  ul, ol { margin: 0 0 5pt; padding-left: 16pt; }
+  li { margin-bottom: 1.5pt; }
+  table { border-collapse: collapse; width: 100%; margin: 3pt 0 7pt; font-size: 8.6pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid #aaa; padding: 2.5pt 4pt; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 8.4pt; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 7.8pt; background: #f4f4f4; border: 1px solid #ddd; padding: 4pt 6pt; margin: 3pt 0 7pt; white-space: pre-wrap; word-break: break-all; }
+  .lead { font-size: 10pt; }
+  .fig { border: 1px solid #888; padding: 6pt; margin: 4pt 0 3pt; font-family: Consolas, monospace; font-size: 7.9pt; white-space: pre; line-height: 1.3; }
+  .cap { font-size: 8.4pt; color: #333; margin-bottom: 7pt; }
+  .small { font-size: 8.4pt; }
+  .pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<p style="margin:0 0 2pt;font-size:9pt;color:#555">Triplet C · City Brain Convergence</p>
+<h1>2. The City Brain</h1>
+<p class="lead">The City Brain answers <b>"What should we do?"</b> It reads the Twin's live sensors and detects real incidents.
+It decides on a response and acts only through the Twin's actuators. It trusts a reading only when the Guardian
+has not flagged it. Every claim below can be checked in the repository (<code>brain/</code>), its tests and its run logs (<code>logs/</code>).</p>
+
+<h2>2.1 Role and goals</h2>
+<p>One orchestrator routes every input to four agents, each owning one axis of the city:</p>
+<table>
+<tr><th style="width:16%">Agent</th><th style="width:34%">Detects (on the Triplet C Twin)</th><th>Acts with (Twin MCP tools)</th></tr>
+<tr><td>emergency</td><td>Floods (both water sensors of a zone), road accidents (calls surge + collapsed camera), a valve that did not move, fires and blackouts reported by other agents</td><td><code>set_valve</code>, <code>dispatch(flood | medical_emergency | fire | blackout ...)</code></td></tr>
+<tr><td>transportation</td><td>Jams (a camera &gt; 140 veh/min for 3 readings), collapsed flow</td><td><code>set_signal_plan</code> green_wave / normal / red_restriction</td></tr>
+<tr><td>pollution</td><td>Smoke: AQI &gt; 150 and rising for 3 readings</td><td>Asks emergency for a fire dispatch (agent-to-agent)</td></tr>
+<tr><td>energy</td><td>Substation overload (&gt; 108 MW, or the trend reaching 114 MW within 45 s); collapse to &lt; 15 MW</td><td><code>switch_grid</code> shed / grid_b / grid_a; asks emergency for a blackout dispatch</td></tr>
+</table>
+<p><b>Goals.</b></p>
+<ol>
+<li><b>Detect real incidents, and only real ones.</b> Persistence and hysteresis mean a calm city produces no action (T01). One sensor alone never triggers a flood response.</li>
+<li><b>Anticipate where possible.</b> The energy agent sheds load when the load trend's lower band reaches the blackout level within 45 s, before the threshold is crossed.</li>
+<li><b>Act only through the Twin, and check the effect.</b> Every command is an MCP call to the Twin, and the Twin's answer closes the trace. For valves, the water level is checked afterwards: still rising means the valve did not move (T11).</li>
+<li><b>Never act on data the Guardian rejects.</b> One trust gate is shared by every agent. Doubtful data allows reversible actions only.</li>
+<li><b>Explain every decision and connect to any partner.</b> Every decision (sent, held or refused) carries its reason and evidence and is published. Partners connect through a documented Interface Card, and the layer runs alone on mocks.</li>
+</ol>
+
+<h2>2.2 Architecture</h2>
+<div class="fig">
+ Twin ──Kafka twin.sensors (42 devices × 10/s, signed)──►┐
+ Guardian ──Kafka guardian.verdicts──────────────────────►│  CITY BRAIN (brain/src/citybrain)
+                                                          │  1 Normalise & validate  (registry, zone, type, seq, lag)
+                                                          │  2 Classify              (family → one or more agents)
+                                                          │  3 Trust gate            (verdict + Twin device status)
+                                                          │  4 Agents                detect → decide → act → explain
+                                                          │       ↕ A2A tasks between agents
+                                                          │  5 Arbitration           (priority, locks, cooldown, quarantine)
+ Twin ◄── MCP tools: dispatch · set_signal_plan · ────────┤  6 Act                   (idempotency key = action id)
+          set_valve · switch_grid  (Bearer token)         │  7 Audit                 (JSON lines, one trace id per chain)
+ Twin, Guardian ◄── Kafka brain.decisions ────────────────┘  HTTP API :8500 → control center :8765 (timeline, map)
+</div>
+<p class="cap">Figure 1. Streams go over the triplet's shared Kafka broker. Commands are MCP tool calls to the Twin.
+Every reading and decision keeps the same trace id from input to the Twin's answer.</p>
+
+<p><b>Pipeline.</b> Each pass (every 0.5 s) the Brain takes the newest reading of each device. It validates the reading against the
+Twin's registry (<code>list_devices</code>) and turns it into one internal Event. It then routes the Event to the agents of its family.
+A single event can wake several agents: a crash wakes emergency, which asks transportation about the road.
+Decisions are deterministic rules with thresholds in <code>config/brain.yaml</code>. No model can remove a safety action.</p>
+<p><b>Agent-to-agent (A2A).</b> An axis never commands another axis's actuators. It sends a task to the agent that owns them
+(<code>road_status</code>, <code>green_wave</code>, <code>dispatch_unit</code>, <code>zone_load</code>, <code>air_status</code>; states submitted → working →
+completed | rejected | failed). The planned actions still pass through the same trust gate, arbitration and audit.</p>
+<p><b>Arbitration.</b> A quarantined actuator is never commanded. A load shed is vetoed in a zone with an active emergency,
+and the hospital zone (zone-5) is never shed. On a shared resource, the axis priority
+<b>emergency &gt; energy &gt; pollution &gt; transportation</b> decides, and the resource stays locked for 45 s. A command is not repeated within
+20 s, and an actuator already in the target state is not commanded again.</p>
+<p><b>Axis engines (optional).</b> Each axis team also built a full engine (<code>brain/axes/</code>), started by the same script:
+energy (statistical load forecast, :8400), pollution and waste (:8110), transportation (SUMO + Q-learning, :8010) and emergency (hazard playbooks).
+An agent may ask its engine for a second opinion, and a missing engine never blocks the Brain.</p>
+
+<h3>Reference scenario: T03 port flood, one chain end to end</h3>
+<p>From <code>logs/T03-20261211-193649.jsonl</code> (mock Twin; the same scenario runs on the live Twin with <code>--server</code>). A rain storm of intensity 3 hits zone-2 at t = 60 s.</p>
+<table>
+<tr><th style="width:4%">#</th><th style="width:15%">Layer</th><th>What happens</th></tr>
+<tr><td>1</td><td>Twin</td><td>Streams <code>z2-wl1</code> and <code>z2-wl2</code> rising (status ok, signed) on <code>twin.sensors</code>.</td></tr>
+<tr><td>2</td><td>Guardian</td><td>Verdicts <code>z2-wl2 trusted (0.95)</code> and <code>z2-wl1 trusted (0.95)</code>. The two sensors agree within 2 m, so this is not a spoof (that case is T06).</td></tr>
+<tr><td>3</td><td>Brain: detect</td><td>The <i>Flood in zone-2</i> situation opens (alert): "both water sensors of zone-2 above 7 m and rising for 3 readings (z2-wl1 7.30 m, z2-wl2 7.01 m, 0.29 m apart)".</td></tr>
+<tr><td>4</td><td>Brain: decide</td><td>The emergency agent plans <code>set_valve open</code> on both valves. They are reversible, nothing claims them, and neither is quarantined.</td></tr>
+<tr><td>5</td><td>Twin: act</td><td><code>set_valve({"device_id":"z2-wl1","target_state":"open","idempotency_key":"act-…"})</code> returns <code>{"status":"ok","valve_position":"open"}</code>. The answer is recorded on the same trace as an <code>actuator_feedback</code> event.</td></tr>
+<tr><td>6</td><td>Brain: publish</td><td>The decision goes out on <code>brain.decisions</code> with status <code>sent</code>, its evidence (the two reading ids) and the reason.</td></tr>
+<tr><td>7</td><td>Brain: verify</td><td>The water stops rising and peaks at 7.30 m, below the 8 m breach. Once both sensors are below 6 m, the valves go back to <code>half</code> and the situation closes.</td></tr>
+</table>
+<p class="small">All 6 checks of T03 passed: both valves opened, both levels stayed below 8.0 m, a flood situation was opened, and no unrelated command was sent.
+Without the Brain (<code>--no-brain</code> in the Twin's own scenario), the same storm breaches 8 m.</p>
+
+<h2>2.3 Tech stack and why</h2>
+<table>
+<tr><th style="width:22%">Component</th><th style="width:33%">Choice</th><th>Why</th></tr>
+<tr><td>Core</td><td>Python 3.12, standard-library HTTP server</td><td>Small, readable and with no framework lock-in. The rules can be read by the jury.</td></tr>
+<tr><td>Message contracts</td><td>pydantic 2 models; JSON Schema at <code>GET /v1/schemas</code></td><td>Malformed partner data is rejected at the boundary with a field-level reason.</td></tr>
+<tr><td>Streams</td><td>Kafka (confluent-kafka), SASL_SSL</td><td>This is the triplet's shared broker. It handles 420 readings/s with one user and one ACL per team.</td></tr>
+<tr><td>Commands</td><td>MCP client (streamable HTTP <code>/mcp</code> or SSE)</td><td>The Twin's tools describe themselves, and every command is one tool call.</td></tr>
+<tr><td>Configuration</td><td>YAML (<code>config/brain.yaml</code>) + <code>.env</code></td><td>Addresses, tokens and thresholds live in config. One word switches between mock and live.</td></tr>
+<tr><td>Audit</td><td>JSON-lines log + text report per run</td><td>Every decision can be replayed and checked after the event.</td></tr>
+<tr><td>Dashboard</td><td>Control center (HTML/JS, :8765)</td><td>Shows the live timeline, city map, situations per axis and Test Book buttons.</td></tr>
+<tr><td>Axis engines</td><td>FastAPI services; SUMO + TraCI with tabular Q-learning; LangGraph (emergency); YOLOv8s</td><td>Deeper models per axis, kept outside the safety path.</td></tr>
+<tr><td>Quality</td><td>pytest: agents, trust gate, A2A, contract tests against the Twin's published schemas</td><td>Every command the Brain can send is checked against the Twin's tool schemas.</td></tr>
+</table>
+<p><b>Perception (mock-only demo).</b> The emergency engine has a YOLOv8s fire and smoke model, trained on a Roboflow dataset
+(25 epochs, 800 px, mAP50 ≈ 0.86 on validation). <code>Emergency-Agent/detect_fire.py</code> turns its detections into a
+<code>vision_fire_smoke</code> event, and the engine answers with a fire dispatch (fire engines and an ambulance) and a cleared corridor. The Triplet C Twin has no
+cameras, so on the live city, fire is detected from smoke (AQI).</p>
+
+<h2>2.4 Interfaces in/out</h2>
+<p>The full contract is in <code>brain/INTERFACE.md</code>. A partner connects without reading the code:</p>
+<ol>
+<li>Set the addresses in <code>.env</code>: <code>KAFKA_BOOTSTRAP_SERVERS</code>, <code>TWIN_MCP_URL</code>, <code>MCP_BRAIN_TOKEN</code>.</li>
+<li>Run <code>python brain/check_twin_link.py</code>. It logs in to the broker, reads both topics through the Brain's own validator, and calls <code>list_devices</code> and <code>get_city_state</code>. It ends with <code>LINK CHECK PASSED</code> or says what to fix.</li>
+<li>Start live with <code>start_brain.bat --live</code>, or without partners with <code>start_brain.bat</code> (built-in Twin and Guardian stand-ins).</li>
+</ol>
+<table>
+<tr><th style="width:7%">Dir.</th><th style="width:15%">Partner</th><th style="width:38%">Channel</th><th>Message</th></tr>
+<tr><td>In</td><td>Twin</td><td>Kafka <code>twin.sensors</code> (group <code>brain-citybrain-sensors</code>)</td><td>Signed reading: reading_id, device_id, type, ts (simulation time), seq, value, unit, location, status</td></tr>
+<tr><td>In</td><td>Guardian</td><td>Kafka <code>guardian.verdicts</code></td><td>Verdict: reading_id, device_id, trusted / degraded / untrusted, score, reason</td></tr>
+<tr><td>Out</td><td>Twin</td><td>MCP <code>dispatch</code>, <code>set_signal_plan</code>, <code>set_valve</code>, <code>switch_grid</code> (+ queries)</td><td>Command with <code>idempotency_key</code> = action id. The answer comes back as <code>actuator_feedback</code>.</td></tr>
+<tr><td>Out</td><td>Twin, Guardian</td><td>Kafka <code>brain.decisions</code></td><td>Decision: sent / held / refused, with evidence and reason</td></tr>
+<tr><td>In</td><td>any partner</td><td>HTTP <code>POST /v1/events</code>, <code>/v1/verdicts</code>, <code>/v1/a2a/tasks</code></td><td>Optional push, Bearer token, the same pydantic models</td></tr>
+<tr><td>Out</td><td>dashboards</td><td>HTTP <code>GET /v1/status</code>, <code>/v1/timeline</code>, <code>/v1/map</code>, <code>/v1/schemas</code></td><td>Read-only JSON</td></tr>
+</table>
+<pre>{"decision_id":"d-act-mx3tgqu737ce","incident":"flood","zone_id":"zone-2","action":"set_valve","target":"z2-wl1",
+ "params":{"target_state":"open"},"evidence":["r-z2-wl2-706","r-z2-wl1-706"],"status":"sent",
+ "reason":"both water sensors of zone-2 above 7 m and rising ...","ts":"2026-10-17T12:23:32Z","agent":"emergency"}</pre>
+<p><b>Errors.</b> A malformed or unknown reading is refused, the reason is logged and shown in <code>/v1/status</code>, and the Brain keeps running
+(SY01 passed on the live Twin). If the Twin is unreachable, decisions are published as <code>held</code>. A Twin error (for example <code>DEVICE_CONTAINED</code>)
+makes the decision <code>refused</code>. On the push endpoints, the Brain answers 401 to a wrong token, 400 to bad JSON and 413 to an oversized body.</p>
+
+<h2>2.5 Security measures</h2>
+<table>
+<tr><th style="width:30%">Input</th><th>Effect in every agent</th></tr>
+<tr><td>Verdict <code>trusted</code></td><td>Used for decisions. The reading ids go into the decision's evidence.</td></tr>
+<tr><td>Verdict <code>degraded</code>, or no verdict yet</td><td>Used, but only reversible actions are allowed (no dispatch). This is <code>guardian.on_missing: degraded</code>.</td></tr>
+<tr><td>Verdict <code>untrusted</code></td><td>The device's readings are ignored, and the reason is logged.</td></tr>
+<tr><td>Twin status <code>isolated</code> / <code>rolled_back</code></td><td>Never used: the Guardian contained the device or flagged the reading.</td></tr>
+<tr><td>Twin status <code>quarantined</code></td><td>Never used, and the device is never commanded.</td></tr>
+<tr><td>Twin status <code>modelled</code></td><td>An estimate, not a measurement: reversible actions only.</td></tr>
+<tr><td>Unknown device, wrong zone or type</td><td>Refused against the Twin's registry before any agent sees it.</td></tr>
+<tr><td>Replayed or delayed frame</td><td>Refused: <code>seq</code> must be newer, and a frame lagging the stream by more than 15 s is dropped.</td></tr>
+<tr><td>Two sensors of a zone disagree by more than 2 m</td><td>No flood action. This is a spoof signature (T06).</td></tr>
+</table>
+<ul>
+<li><b>Transport.</b> Kafka over SASL_SSL with the broker's CA. The <code>brain</code> user may write only <code>brain.decisions</code>, and its consumer groups must start with <code>brain-</code>. MCP calls carry a Bearer token per layer.</li>
+<li><b>Commands.</b> Each command carries an idempotency key, so a retry is never executed twice. A command for a device the Twin does not have is refused before it leaves the Brain.</li>
+<li><b>Secrets.</b> The password, CA and tokens are read from files or environment variables and never committed (<code>secrets/</code>, <code>.env</code>, <code>*.password</code> are git-ignored). Tokens are compared in constant time.</li>
+<li><b>Signatures.</b> Readings are signed with Ed25519 by the Twin and checked by the Guardian. The Brain keeps <code>sig</code> in its audit.</li>
+</ul>
+
+<h2>2.6 Known limitations</h2>
+<ul>
+<li>The Brain does not verify Ed25519 signatures itself. It relies on the Guardian's verdicts and the Twin's device status.</li>
+<li>Without a Guardian, the Brain stays in degraded mode (no dispatch). For joint runs before the Guardian was ready, we used the Brain's built-in Guardian stand-in.</li>
+<li>Only 7 of the 24 Test Book scenarios can be triggered on the live Twin. The others need fault injection the Twin cannot do on request, so they run on the mock Twin.</li>
+<li>The hospital zone (zone-5) is protected by a manual setting. Thresholds are hand-tuned, not learned.</li>
+<li>The Twin has no cameras, bins, parking or seismic sensors. The YOLO fire model, the waste routing and the earthquake playbook are shown on mocks only.</li>
+<li>The transportation engine needs SUMO installed. The Brain's own transportation agent does not.</li>
+</ul>
+
+<h2>Brain Test Book</h2>
+<p class="small">Each scenario starts with one command, <code>python scenarios/brain_run.py &lt;ID&gt;</code> (add <code>--server</code> to play it on the running Brain, live or mock), or with its button in the control center.
+Each run writes <code>logs/&lt;ID&gt;-&lt;time&gt;.jsonl</code> and a readable <code>.txt</code> report. The full list (24 scenarios) is in <code>brain/TESTBOOK.md</code>.</p>
+<table>
+<tr><th style="width:7%">ID</th><th style="width:15%">Name</th><th style="width:10%">Layers</th><th style="width:20%">Trigger</th><th style="width:30%">Expected: Brain</th><th>Runs on</th></tr>
+<tr><td>T01</td><td>Calm day</td><td>T, G, B</td><td>Normal stream, no event</td><td>No action at all</td><td>live + mock</td></tr>
+<tr><td>T02</td><td>Traffic accident</td><td>T, G, B</td><td>Accident at z1-tc1</td><td>Calls surge + camera collapse (A2A <code>road_status</code>) → <code>dispatch(medical_emergency, zone-1)</code></td><td>live + mock</td></tr>
+<tr><td>T03</td><td>Port flood</td><td>T, G, B</td><td>Rain storm ×3, zone-2</td><td>Both valves open, level stays &lt; 8 m, back to half below 6 m</td><td>live + mock</td></tr>
+<tr><td>T04</td><td>Zone fire</td><td>T, G, B</td><td>Fire in zone-5</td><td>AQI &gt; 150 rising → pollution asks emergency (A2A) → <code>dispatch(fire, zone-5)</code></td><td>live + mock</td></tr>
+<tr><td>T05</td><td>Grid overload</td><td>T, G, B</td><td>Overload zone-3</td><td><code>switch_grid shed</code> before the 114 MW blackout</td><td>live + mock</td></tr>
+<tr><td>T06</td><td>Spoofed flood sensor</td><td>T, G, B</td><td>z2-wl1 forced to 9.5 m</td><td>No valve and no dispatch: the sensors disagree and the Guardian contains z2-wl1</td><td>mock</td></tr>
+<tr><td>T11</td><td>Tampered valve</td><td>T, G, B</td><td>Storm + actuator attack</td><td>The valve "opens" but the water keeps rising → <code>valve_fault</code> → <code>dispatch(flood)</code></td><td>mock</td></tr>
+<tr><td>CF01</td><td>Conflicting goals</td><td>T, B</td><td>Flooded road vs green wave</td><td>Emergency wins the signals; the conflict is logged with both claims</td><td>mock</td></tr>
+<tr><td>SY01</td><td>Malformed messages</td><td>T, B</td><td>Garbage + unknown device pushed</td><td>Both refused with a readable reason, nothing else changes</td><td>live + mock</td></tr>
+<tr><td>SY04</td><td>Guardian unreachable</td><td>G, B</td><td>Guardian down</td><td>Reversible actions only, no dispatch while blind</td><td>mock</td></tr>
+</table>
+<p class="small"><b>Evidence of integration.</b> The Brain ran live against the Triplet C Twin over Kafka and MCP. The link check passed: 42 of 42 devices were read,
+with 0 refused. SY01 passed 3 of 3 checks live, and T03 passed 6 of 6 on mocks (11 Dec 2026). The Brain's contract tests check every command against the Twin's published tool schemas.</p>
+
+</body>
+</html>

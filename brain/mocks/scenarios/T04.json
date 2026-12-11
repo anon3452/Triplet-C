@@ -1,0 +1,50 @@
+{
+  "id": "T04",
+  "name": "Zone fire: dispatch fire crews",
+  "axis": "pollution",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "A fire in zone-5 drives its AQI above 150 (Triplet C T4).",
+  "expected": {
+    "twin": "z5-aq1 above 150; the fire resolves 180 s after a fire dispatch.",
+    "brain": "Pollution sees AQI above 150 and rising and asks emergency (A2A dispatch_unit); emergency dispatches fire to zone-5."
+  },
+  "duration_s": 1200,
+  "modes": [
+    "mock",
+    "live"
+  ],
+  "zones": [
+    "zone-5"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "fire",
+      "zone_id": "zone-5",
+      "intensity": 2.0,
+      "duration_s": 1200
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-5",
+      "state": "fire"
+    },
+    {
+      "expect": "record",
+      "kind": "a2a",
+      "contains": "pollution → emergency: dispatch_unit"
+    },
+    {
+      "expect": "journal",
+      "event": "event_resolved",
+      "contains": "dispatch:"
+    }
+  ]
+}

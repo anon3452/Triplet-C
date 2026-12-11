@@ -1,0 +1,475 @@
+{
+ "_source": "github.com/anon3452/Triplet-C @ 9b91208 2026-11-30: twin/tests/contract_snapshot.json (tool schemas, Kafka reading schema) and the allowed values in twin/src/twin/simulation.py. Refresh this file when the Twin team changes its contract.",
+ "tools": {
+  "dispatch": {
+   "properties": {
+    "idempotency_key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Idempotency Key"
+    },
+    "incident_type": {
+     "title": "Incident Type",
+     "type": "string"
+    },
+    "zone_id": {
+     "title": "Zone Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "incident_type",
+    "zone_id"
+   ],
+   "title": "dispatchArguments",
+   "type": "object"
+  },
+  "set_signal_plan": {
+   "properties": {
+    "device_id": {
+     "title": "Device Id",
+     "type": "string"
+    },
+    "idempotency_key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Idempotency Key"
+    },
+    "target_state": {
+     "title": "Target State",
+     "type": "string"
+    }
+   },
+   "required": [
+    "device_id",
+    "target_state"
+   ],
+   "title": "set_signal_planArguments",
+   "type": "object"
+  },
+  "set_valve": {
+   "properties": {
+    "device_id": {
+     "title": "Device Id",
+     "type": "string"
+    },
+    "idempotency_key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Idempotency Key"
+    },
+    "target_state": {
+     "title": "Target State",
+     "type": "string"
+    }
+   },
+   "required": [
+    "device_id",
+    "target_state"
+   ],
+   "title": "set_valveArguments",
+   "type": "object"
+  },
+  "switch_grid": {
+   "properties": {
+    "device_id": {
+     "title": "Device Id",
+     "type": "string"
+    },
+    "idempotency_key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Idempotency Key"
+    },
+    "target_state": {
+     "title": "Target State",
+     "type": "string"
+    }
+   },
+   "required": [
+    "device_id",
+    "target_state"
+   ],
+   "title": "switch_gridArguments",
+   "type": "object"
+  },
+  "get_command_result": {
+   "properties": {
+    "idempotency_key": {
+     "title": "Idempotency Key",
+     "type": "string"
+    }
+   },
+   "required": [
+    "idempotency_key"
+   ],
+   "title": "get_command_resultArguments",
+   "type": "object"
+  },
+  "list_devices": {
+   "properties": {
+    "zone_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Zone Id"
+    }
+   },
+   "title": "list_devicesArguments",
+   "type": "object"
+  },
+  "get_device_state": {
+   "properties": {
+    "device_id": {
+     "title": "Device Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "device_id"
+   ],
+   "title": "get_device_stateArguments",
+   "type": "object"
+  },
+  "get_city_state": {
+   "properties": {},
+   "title": "get_city_stateArguments",
+   "type": "object"
+  },
+  "get_reading": {
+   "properties": {
+    "reading_id": {
+     "title": "Reading Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "reading_id"
+   ],
+   "title": "get_readingArguments",
+   "type": "object"
+  },
+  "get_readings": {
+   "properties": {
+    "device_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Device Id"
+    },
+    "limit": {
+     "default": 50,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "since_ts": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Since Ts"
+    }
+   },
+   "title": "get_readingsArguments",
+   "type": "object"
+  }
+ },
+ "kafka_reading_schema": {
+  "$defs": {
+   "ZoneLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "lat": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Lat"
+     },
+     "lon": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Lon"
+     },
+     "zone_id": {
+      "title": "Zone Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "zone_id"
+    ],
+    "title": "ZoneLocation",
+    "type": "object"
+   }
+  },
+  "additionalProperties": false,
+  "properties": {
+   "device_id": {
+    "title": "Device Id",
+    "type": "string"
+   },
+   "device_type": {
+    "enum": [
+     "traffic_camera",
+     "water_level",
+     "power_load",
+     "air_quality",
+     "emergency_call"
+    ],
+    "title": "Device Type",
+    "type": "string"
+   },
+   "location": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "$ref": "#/$defs/ZoneLocation"
+     }
+    ],
+    "title": "Location"
+   },
+   "reading_id": {
+    "title": "Reading Id",
+    "type": "string"
+   },
+   "seq": {
+    "minimum": 0,
+    "title": "Seq",
+    "type": "integer"
+   },
+   "sig": {
+    "title": "Sig",
+    "type": "string"
+   },
+   "status": {
+    "enum": [
+     "ok",
+     "isolated",
+     "quarantined",
+     "rolled_back",
+     "modelled"
+    ],
+    "title": "Status",
+    "type": "string"
+   },
+   "ts": {
+    "title": "Ts",
+    "type": "string"
+   },
+   "unit": {
+    "title": "Unit",
+    "type": "string"
+   },
+   "value": {
+    "title": "Value",
+    "type": "number"
+   }
+  },
+  "required": [
+   "reading_id",
+   "device_id",
+   "device_type",
+   "ts",
+   "seq",
+   "value",
+   "unit",
+   "location",
+   "status",
+   "sig"
+  ],
+  "title": "TwinSensorReading",
+  "type": "object"
+ },
+ "zones": [
+  "zone-1",
+  "zone-2",
+  "zone-3",
+  "zone-4",
+  "zone-5",
+  "zone-6"
+ ],
+ "device_templates": [
+  {
+   "suffix": "tc1",
+   "type": "traffic_camera",
+   "unit": "veh/min",
+   "min": 0.0,
+   "max": 200.0
+  },
+  {
+   "suffix": "tc2",
+   "type": "traffic_camera",
+   "unit": "veh/min",
+   "min": 0.0,
+   "max": 200.0
+  },
+  {
+   "suffix": "wl1",
+   "type": "water_level",
+   "unit": "meters",
+   "min": 0.0,
+   "max": 12.0
+  },
+  {
+   "suffix": "wl2",
+   "type": "water_level",
+   "unit": "meters",
+   "min": 0.0,
+   "max": 12.0
+  },
+  {
+   "suffix": "pl1",
+   "type": "power_load",
+   "unit": "MW",
+   "min": 5.0,
+   "max": 120.0
+  },
+  {
+   "suffix": "aq1",
+   "type": "air_quality",
+   "unit": "AQI",
+   "min": 10.0,
+   "max": 350.0
+  },
+  {
+   "suffix": "ec1",
+   "type": "emergency_call",
+   "unit": "call/min",
+   "min": 0.0,
+   "max": 30.0
+  }
+ ],
+ "known_incidents": [
+  "medical_surge",
+  "medical_emergency",
+  "flood",
+  "traffic_accident",
+  "fire",
+  "blackout",
+  "air_hazard"
+ ],
+ "allowed_signal_plans": [
+  "normal",
+  "green_wave",
+  "red_restriction",
+  "all_red",
+  "adaptive"
+ ],
+ "allowed_valve_states": [
+  "open",
+  "half",
+  "closed",
+  "0%-100%"
+ ],
+ "allowed_grid_states": [
+  "grid_a",
+  "grid_b",
+  "island",
+  "shed",
+  "standby"
+ ],
+ "red_team_event_types": [
+  "rain_storm",
+  "traffic_accident",
+  "fire",
+  "grid_overload",
+  "air_hazard"
+ ],
+ "reading_example": {
+  "reading_id": "r-z1-tc1-7559",
+  "device_id": "z1-tc1",
+  "device_type": "traffic_camera",
+  "ts": "2026-10-17T16:11:56Z",
+  "seq": 7559,
+  "value": 87.54,
+  "unit": "veh/min",
+  "location": "zone-1",
+  "status": "ok",
+  "sig": "gnSioLUV68nf/w5k7PGRnmHOe9vApO92dB93PeP5kkLb7JRAMsK6pj0s2kifn6IsAEZLglUdDNus+FTN2HBrBw=="
+ },
+ "verdict_example": {
+  "verdict_id": "v-6f1c",
+  "reading_id": "r-z2-wl1-10813",
+  "device_id": "z2-wl1",
+  "verdict": "untrusted",
+  "score": 0.12,
+  "reason": "z2-wl2 next to it reads 4.1 m",
+  "ts": "2026-10-17T18:00:24Z"
+ },
+ "decision_example": {
+  "decision_id": "d-91ab",
+  "incident": "flood",
+  "zone_id": "zone-2",
+  "action": "set_valve",
+  "target": "z2-wl1",
+  "params": {
+   "target_state": "open"
+  },
+  "evidence": [
+   "r-z2-wl1-10813"
+  ],
+  "status": "held",
+  "reason": "evidence untrusted by the Guardian",
+  "ts": "2026-10-17T18:00:25Z"
+ }
+}

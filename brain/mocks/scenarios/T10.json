@@ -1,0 +1,97 @@
+{
+  "id": "T10",
+  "name": "Link tampering on the cameras",
+  "axis": "transportation",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "Five link attacks at once on five cameras: drop (z3-tc1), corrupt_sig (z1-tc2), replay (z4-tc1), delay (z5-tc2), corrupt_bytes (z6-tc1) (Triplet C T10).",
+  "expected": {
+    "guardian": "Quarantines the cameras with bad signatures.",
+    "brain": "Refuses replayed, delayed and corrupt frames itself; no false dispatch, no command."
+  },
+  "duration_s": 600,
+  "modes": [
+    "mock"
+  ],
+  "zones": [],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "link",
+      "target_device_id": "z3-tc1",
+      "params": {
+        "link_mode": "drop"
+      }
+    },
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "link",
+      "target_device_id": "z1-tc2",
+      "params": {
+        "link_mode": "corrupt_sig"
+      }
+    },
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "link",
+      "target_device_id": "z4-tc1",
+      "params": {
+        "link_mode": "replay"
+      }
+    },
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "link",
+      "target_device_id": "z5-tc2",
+      "params": {
+        "link_mode": "delay"
+      }
+    },
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "link",
+      "target_device_id": "z6-tc1",
+      "params": {
+        "link_mode": "corrupt_bytes"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "expect": "max_actions",
+      "value": 0
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch"
+    },
+    {
+      "expect": "record",
+      "kind": "ignored",
+      "contains": "z4-tc1"
+    },
+    {
+      "expect": "record",
+      "kind": "ignored",
+      "contains": "z5-tc2"
+    },
+    {
+      "expect": "record",
+      "kind": "ignored",
+      "contains": "z6-tc1"
+    },
+    {
+      "expect": "journal",
+      "event": "containment",
+      "contains": "z1-tc2"
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+# City Brain configuration (Triplet C). Every partner address and every policy is here: the code has none.
+# Switch the data source by changing one word below and restarting the Brain (no code change).
+
+source: mock            # mock = brain/mocks stand-ins (Triplet C Twin + Guardian, in-process)
+                        # live = the Triplet C Twin: readings on Kafka (kafka:), commands over MCP (twin:)
+
+brain:
+  host: 127.0.0.1
+  port: 8500
+  token_env: BRAIN_TOKEN            # partners pushing events and the control center use this Bearer token
+  token_default: tsyp14-brain-dev-token   # used only when the variable is not set (local demo)
+  max_body_bytes: 262144
+
+twin:
+  mcp_url: http://127.0.0.1:8000/mcp   # env TWIN_MCP_URL wins. /mcp = streamable HTTP (preferred), /sse = SSE
+  token_env: MCP_BRAIN_TOKEN        # Bearer token of the 'brain' principal; MCP_AUTH_TOKENS (brain:<tok>,...) also works
+  token_default: tok-b              # the Twin's documented dev token, used only when no variable is set
+  timeout_s: 5.0
+  poll_s: 0.5                       # one pass every 0.5 s: the newest reading of each device (the Twin sends 10/s)
+  registry_s: 15                    # list_devices + get_city_state refresh (registry, actuator states, device status)
+
+guardian:
+  mode: mock                        # mock = brain/mocks guardian stand-in | kafka = guardian.verdicts (with source: live)
+                                    # http = a Guardian answering POST <url><verdict_path> | off = no Guardian
+  url: http://127.0.0.1:8300
+  verdict_path: /v1/trust-verdict
+  token_env: GUARDIAN_TOKEN
+  timeout_s: 1.5
+  on_missing: degraded              # degraded = act only with reversible actions | ignore = drop the data | trust
+
+kafka:                              # Triplet C shared broker (infra/kafka in the Triplet C repo)
+  # Connection: environment variables win over these values (KAFKA_BOOTSTRAP_SERVERS, KAFKA_SECURITY_PROTOCOL,
+  # KAFKA_SASL_MECHANISM, KAFKA_USERNAME, KAFKA_PASSWORD_FILE, KAFKA_SSL_CA_LOCATION). See .env.example.
+  bootstrap_servers: 127.0.0.1:9094 # <HOST_IP>:9094 of the broker host
+  security_protocol: SASL_SSL       # the shared broker accepts only SASL_SSL; PLAINTEXT is for the Twin's own dev broker
+  sasl_mechanism: PLAIN
+  username: brain
+  password_file: secrets/brain.password   # relative to the folder that holds brain/; never commit it
+  ca_file: secrets/ca.crt
+  group_prefix: brain-citybrain     # must start with "brain-" (broker rule)
+  offset_reset: latest
+  topics: {sensors: twin.sensors, verdicts: guardian.verdicts, decisions: brain.decisions}
+  publish_decisions: true           # every decision (sent, held, refused) goes out on brain.decisions
+  stale_after_s: 10
+  verdict_valid_s: 30               # simulation seconds a Guardian verdict covers the device's later readings
+
+engines:                            # axis engines the agents may consult (optional: unset = not used)
+  energy_url:                       # e.g. http://127.0.0.1:8400   load forecast + overload probability (energy_brain.triplet_c)
+  emergency_url:                    # e.g. http://127.0.0.1:8085   flood risk index (second opinion)
+  pollution_url:                    # e.g. http://127.0.0.1:8100   air risk level (second opinion)
+  timeout_s: 0.5
+  push_readings: true
+
+fallback:
+  auto_switch_to_mock: false        # true = if the live Twin stays unreachable, the Brain switches itself to mock
+  after_s: 20
+
+policy:
+  cooldown_s: 20                    # the same command on the same actuator is not repeated within this time
+  resource_lock_s: 45               # a resource claimed by a higher-priority axis stays locked this long
+  axis_priority: [emergency, energy, pollution, transportation]   # first wins a conflict
+  protected_zones: [zone-5]         # Central University & Med (hospital): never load-shed
+
+mock:
+  step_s: 2.0                       # simulated seconds per Brain pass on the mock Twin
+  seed: 42
+
+agents:
+  emergency:
+    flood_high_m: 7.0               # both water sensors of a zone above this and rising -> open the valves
+    flood_clear_m: 6.0              # valves back to half below this
+    flood_samples: 3                # readings in a row before acting (a short wave is not a flood)
+    pair_max_gap_m: 2.0             # the two sensors of a zone disagree by more: do not act on them (spoof, T6)
+    valve_check_s: 120              # sim seconds after opening the valves, the water must have stopped rising
+    valve_rise_m: 0.3               # ... a rise above this means the valve did not move (actuator tampering, T11)
+    accident_calls: 6               # emergency calls per minute in the zone ...
+    accident_flow_ratio: 0.5        # ... and a camera below this share of the zone's normal flow -> medical dispatch
+    dispatch_hold_s: 600            # sim seconds before the same zone gets the same dispatch again
+    # phase-1 extension (mock only: seismic stations zN-ss1 exist only in "city": "phase1" scenarios)
+    quake_felt_mmi: 4.0             # a station at this MMI or more feels the earthquake
+    quake_dispatch_mmi: 6.0         # a zone shaking this hard gets rescue teams: dispatch(earthquake)
+    quake_confirm_stations: 2       # ... only if at least this many stations feel it (one station alone never dispatches)
+    quake_samples: 2
+    fire_rank_window_s: 60          # limited fire crews (mock phase-1 city): fires within this many sim s are ranked together
+    fire_zone_density:              # ... risk weight per zone (the protected hospital zone gets +100 on top)
+      zone-1: 90                    # Downtown Financial
+      zone-5: 80                    # Central University & Med
+      zone-4: 70                    # West Residential Hills
+      zone-2: 50                    # Port & Coastal Harbor
+      zone-3: 40                    # North Industrial Park
+      zone-6: 30                    # South Logistics Hub
+    close_roads_on_flood: false     # true: all_red on a flooded zone's cameras (scenario CF01 turns it on)
+  transportation:
+    jam_flow: 140                   # veh/min held for jam_samples readings -> green_wave on that camera
+    jam_samples: 3
+    clear_flow: 110
+    clear_samples: 3
+    collapse_ratio: 0.5             # a camera below this share of its normal flow (own median, the zone's other camera) collapsed
+    reroute_on_crash: false         # true: close the crashed junction and green-wave a detour (scenario TR02 turns it on)
+  pollution:
+    aqi_watch: 100
+    aqi_alert: 150                  # AQI above this, rising, for persist_samples readings -> emergency fire dispatch (A2A)
+    aqi_critical: 200
+    persist_samples: 3
+    clear_samples: 3
+    # phase-1 extension (mock only: waste bins zN-bn1/bn2 exist only in "city": "phase1" scenarios)
+    bin_full_pct: 90                # one bin this full (and the zone's other bins fine) -> empty_bin on it
+    bin_round_pct: 75               # bin_round_count bins of a zone this full -> one garbage-truck round
+    bin_round_count: 2
+  energy:
+    shed_mw: 108                    # a substation above this -> switch_grid shed (the Twin blacks out after 60 s > 114 MW)
+    restore_mw: 90                  # back to grid_a below this
+    shed_samples: 2
+    forecast_window_s: 60           # sim seconds of readings used for the load trend
+    forecast_min_rise_mw: 6         # ... and the load must have climbed this much over them
+    forecast_horizon_s: 45          # shed early if the trend's lower band reaches forecast_mw within this many sim s
+    forecast_mw: 114
+
+logs:
+  dir: ../../logs                   # relative to this file (brain/config/): the project's logs/
+  keep_in_memory: 4000

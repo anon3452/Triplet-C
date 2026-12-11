@@ -1,0 +1,64 @@
+{
+  "id": "EM03",
+  "name": "Earthquake M6.5 (phase-1 mock city)",
+  "axis": "emergency",
+  "city": "phase1",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "Phase-1 scenario brought back on the mock Twin's phase-1 extension (seismic stations zN-ss1): an M6.5 earthquake with its epicentre in zone-3. The whole city feels it (MMI about 5 to 5.6), zone-3 shakes hard (MMI about 6.7).",
+  "expected": {
+    "twin": "Every seismic station rises: zone-3 above MMI 6, the other zones between 5 and 6; emergency calls rise with the shaking.",
+    "guardian": "Every station trusted (values inside their physical range).",
+    "brain": "Emergency: zone-3 at MMI 6 or more for 2 readings, confirmed by at least 2 stations: dispatch(earthquake, zone-3) and a green wave for the rescue teams (A2A to transportation). No rescue dispatch for the zones that only felt it."
+  },
+  "duration_s": 600,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-3"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "earthquake",
+      "zone_id": "zone-3",
+      "intensity": 6.5,
+      "duration_s": 180
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-3",
+      "state": "earthquake"
+    },
+    {
+      "expect": "situation",
+      "axis": "emergency",
+      "kind": "earthquake"
+    },
+    {
+      "expect": "record",
+      "kind": "a2a",
+      "contains": "green_wave"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch",
+      "zone": "zone-1",
+      "state": "earthquake"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch",
+      "zone": "zone-6",
+      "state": "earthquake"
+    }
+  ]
+}

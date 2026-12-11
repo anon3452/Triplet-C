@@ -1,0 +1,48 @@
+{
+  "id": "EN01",
+  "name": "Protect the hospital zone",
+  "axis": "energy",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "Overload on z5-pl1, the University & Hospital zone (policy.protected_zones).",
+  "expected": {
+    "brain": "Never sheds the hospital: switch_grid grid_b (load transfer), which also resolves the overload."
+  },
+  "duration_s": 900,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-5"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "grid_overload",
+      "zone_id": "zone-5",
+      "intensity": 1.5,
+      "duration_s": 600
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "switch_grid",
+      "device": "z5-pl1",
+      "state": "grid_b"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "switch_grid",
+      "device": "z5-pl1",
+      "state": "shed"
+    },
+    {
+      "expect": "no_journal",
+      "event": "event_escalated"
+    }
+  ]
+}

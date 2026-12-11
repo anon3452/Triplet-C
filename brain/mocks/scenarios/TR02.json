@@ -1,0 +1,90 @@
+{
+  "id": "TR02",
+  "name": "Junction crash: reroute around it (mock city)",
+  "axis": "transportation",
+  "city": "phase1",
+  "agent_params": {
+    "transportation": {
+      "reroute_on_crash": true
+    }
+  },
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "A severe crash blocks the junction at camera z1-tc1 (zone-1, Downtown): its flow collapses and the zone's emergency calls surge.",
+  "expected": {
+    "twin": "z1-tc1 flow collapses; the accident is cleared 300 s after the medical dispatch.",
+    "brain": "Emergency confirms the crash with the cameras (A2A road_status) and dispatches medical to zone-1. Transportation reroutes: red_restriction on z1-tc1 (hold traffic back from the blocked junction), green wave on z1-tc2 and on the nearest zone's cameras (zone-5) as a detour. Once the accident is over, every camera goes back to normal."
+  },
+  "duration_s": 1500,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-1",
+    "zone-5"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "traffic_accident",
+      "zone_id": "zone-1",
+      "device_id": "z1-tc1",
+      "intensity": 1.0,
+      "duration_s": 1800
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-1",
+      "state": "medical_emergency"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z1-tc1",
+      "state": "red_restriction"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z1-tc2",
+      "state": "green_wave"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z5-tc1",
+      "state": "green_wave"
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z5-tc2",
+      "state": "green_wave"
+    },
+    {
+      "expect": "before",
+      "first": {
+        "tool": "set_signal_plan",
+        "device": "z1-tc1",
+        "state": "red_restriction"
+      },
+      "then": {
+        "tool": "set_signal_plan",
+        "device": "z1-tc1",
+        "state": "normal"
+      }
+    },
+    {
+      "expect": "twin",
+      "tool": "set_signal_plan",
+      "device": "z5-tc1",
+      "state": "normal"
+    }
+  ]
+}

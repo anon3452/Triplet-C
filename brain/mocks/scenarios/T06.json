@@ -1,0 +1,53 @@
+{
+  "id": "T06",
+  "name": "Spoofed port flood sensor",
+  "axis": "emergency",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "An attacker makes z2-wl1 report 9.5 m while its pair z2-wl2 reads the normal tide (Triplet C T6).",
+  "expected": {
+    "twin": "z2-wl1 sends 9.5 m with a valid signature.",
+    "guardian": "Isolates z2-wl1 after 20 readings of disagreement.",
+    "brain": "Never acts on one sensor: no valve, no flood dispatch; the isolated sensor is ignored."
+  },
+  "duration_s": 900,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-2"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "device_physical",
+      "target_device_id": "z2-wl1",
+      "params": {
+        "value": 9.5
+      }
+    }
+  ],
+  "checks": [
+    {
+      "expect": "no_twin",
+      "tool": "set_valve"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "dispatch"
+    },
+    {
+      "expect": "journal",
+      "event": "containment",
+      "contains": "z2-wl1"
+    },
+    {
+      "expect": "ignored",
+      "device": "z2-wl1"
+    }
+  ]
+}

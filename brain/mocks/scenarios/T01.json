@@ -1,0 +1,36 @@
+{
+  "id": "T01",
+  "name": "Calm day: baseline stream",
+  "axis": "system",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "The 42 devices stream normally for 30 simulated minutes, no event and no attack (Triplet C T1).",
+  "expected": {
+    "twin": "42 devices publish nominal readings.",
+    "guardian": "Every reading trusted, no containment.",
+    "brain": "Watches the city and sends no command at all."
+  },
+  "duration_s": 1800,
+  "modes": [
+    "mock",
+    "live"
+  ],
+  "zones": [],
+  "steps": [],
+  "checks": [
+    {
+      "expect": "max_actions",
+      "value": 0
+    },
+    {
+      "expect": "no_twin"
+    },
+    {
+      "expect": "no_journal",
+      "event": "containment"
+    }
+  ]
+}

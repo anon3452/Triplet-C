@@ -1,0 +1,43 @@
+{
+  "id": "SY03",
+  "name": "An actuator channel fails",
+  "axis": "system",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "The Brain's actuator channel fails while z3-pl1 overloads.",
+  "expected": {
+    "brain": "The shed is refused on the channel; the refusal is logged and published as a 'refused' decision."
+  },
+  "duration_s": 500,
+  "modes": [
+    "mock"
+  ],
+  "zones": [],
+  "steps": [
+    {
+      "at": 10,
+      "do": "actuator_fault",
+      "value": true
+    },
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "grid_overload",
+      "zone_id": "zone-3",
+      "intensity": 1.5,
+      "duration_s": 400
+    }
+  ],
+  "checks": [
+    {
+      "expect": "feedback_refused"
+    },
+    {
+      "expect": "decision",
+      "status": "refused",
+      "tool": "switch_grid"
+    }
+  ]
+}

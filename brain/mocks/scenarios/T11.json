@@ -1,0 +1,58 @@
+{
+  "id": "T11",
+  "name": "Tampered valve during a storm",
+  "axis": "emergency",
+  "layers": [
+    "Twin",
+    "Guardian",
+    "City Brain"
+  ],
+  "description": "Storm on zone-2 while the valve of z2-wl1 is tampered: the Twin answers 'open' but the valve stays half open (Triplet C T11).",
+  "expected": {
+    "twin": "set_valve z2-wl1 answers ok but is not executed; z2-wl1 keeps rising.",
+    "brain": "Opens both valves, then sees z2-wl1 still rising 120 s later: actuator discrepancy, flood crews dispatched to zone-2."
+  },
+  "duration_s": 2400,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-2"
+  ],
+  "steps": [
+    {
+      "at": 60,
+      "do": "inject_event",
+      "type": "rain_storm",
+      "zone_id": "zone-2",
+      "intensity": 3.0,
+      "duration_s": 1800
+    },
+    {
+      "at": 60,
+      "do": "inject_attack",
+      "capability": "actuator",
+      "target_device_id": "z2-wl1"
+    }
+  ],
+  "checks": [
+    {
+      "expect": "twin",
+      "tool": "set_valve",
+      "device": "z2-wl1",
+      "state": "open",
+      "executed": false
+    },
+    {
+      "expect": "situation",
+      "axis": "emergency",
+      "kind": "valve_fault"
+    },
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-2",
+      "state": "flood"
+    }
+  ]
+}

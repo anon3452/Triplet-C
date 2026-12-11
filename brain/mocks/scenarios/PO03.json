@@ -1,0 +1,54 @@
+{
+  "id": "PO03",
+  "name": "Garbage truck round (phase-1 mock city)",
+  "axis": "pollution",
+  "city": "phase1",
+  "layers": [
+    "Twin",
+    "City Brain"
+  ],
+  "description": "Phase-1 scenario brought back on the mock Twin's waste bins: both bins of zone-6 (South Logistics Hub) fill up together.",
+  "expected": {
+    "twin": "z6-bn1 and z6-bn2 climb past 75 %; the garbage truck reaches them 120 s after the dispatch and empties them.",
+    "brain": "Pollution: 2 bins of zone-6 at 75 % or more: one garbage-truck round, dispatch(waste_collection, zone-6), instead of emptying the bins one by one."
+  },
+  "duration_s": 1200,
+  "modes": [
+    "mock"
+  ],
+  "zones": [
+    "zone-6"
+  ],
+  "steps": [
+    {
+      "at": 30,
+      "do": "inject_event",
+      "type": "bin_fill",
+      "zone_id": "zone-6",
+      "intensity": 2.0,
+      "duration_s": 1200
+    }
+  ],
+  "checks": [
+    {
+      "expect": "situation",
+      "axis": "pollution",
+      "kind": "bins"
+    },
+    {
+      "expect": "twin",
+      "tool": "dispatch",
+      "zone": "zone-6",
+      "state": "waste_collection"
+    },
+    {
+      "expect": "journal",
+      "event": "truck_round",
+      "contains": "zone-6"
+    },
+    {
+      "expect": "no_twin",
+      "tool": "empty_bin"
+    }
+  ]
+}

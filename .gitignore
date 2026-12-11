@@ -75,3 +75,7 @@ device_keys.json
 
 # Local partner credentials (Vault AppRole, Kafka SASL password); never commit
 secrets/
+
+# City Brain: local service logs and broker passwords
+logs/services/
+*.password
