@@ -76,3 +76,19 @@ The scoped Compose shutdown removed the `tcit` containers and bridge. The pre-ex
 ## Joint-integration report paragraph
 
 The local integration connected the Twin, Guardian, and City Brain through a shared development Kafka broker and authenticated Twin MCP. An independent sample verified 1,000 signed readings from all 42 devices. Guardian evaluated live telemetry and published verdicts that Brain accepted. The traffic incident produced a Brain decision to withhold dispatch because the required camera corroboration was unavailable to its trust gate. In a separate operator check, Brain published four signal-plan decisions, the Twin executed all four through MCP, and the Twin collector correlated each decision to simulation time. The shared SASL_SSL deployment and the adversarial scenario remain unverified.
+
+## Secure broker run
+
+All three layers ran together over the shared broker using TLS with certificate verification and SASL/PLAIN. The layer containers used `kafka:19094` on `triplet_c`. The host connection checks used `127.0.0.1:9094` and the kit CA. Broker initialization exited successfully after creating the topics and ACLs. Each of `twin`, `guardian`, and `brain` passed `clients/check_connection.py` with one acknowledged write and one authorized read. A separate `brain` write to `twin.sensors` returned `TOPIC_AUTHORIZATION_FAILED`.
+
+| Topic | Layer records | Verified path |
+| --- | ---: | --- |
+| `twin.sensors` | 30,660 | Twin produced as `twin`. The sample contained signed envelopes from all 42 devices. The `guardian-tcsec-ingest` and `brain-citybrain-sensors` groups committed offsets. |
+| `guardian.verdicts` | 5,500 | Guardian processed and published 5,500 readings in 55 completed batches with zero skips or duplicates. An independent sample matched 4,320 verdicts to their signed Twin reading IDs and device IDs. The `brain-citybrain-verdicts` group committed offsets. |
+| `brain.decisions` | 2 | Brain published both `set_signal_plan` decisions with status `sent`. The operator request returned HTTP 202, and the Twin command journal recorded both executions. |
+
+Counts come from the admin client's partition end offsets after the layer containers stopped, with the post-probe baseline subtracted. One connection-check record per topic was excluded. The last live Brain status showed 29,141 sensor records and 5,400 Guardian verdicts received, with zero malformed messages on either consumer, zero recorded verdict schema rejections, and two successful decision deliveries. Guardian runner logged one connection refusal during API startup and recovered on restart.
+
+The existing layer clients supported all five Kafka security settings, so application code changes were unnecessary. The ignored `docker-compose.secure.override.yml` supplied each layer's username and its own read-only password-file and CA mounts. Cached images ran the checked-out source. The broker override in `infra/kafka/.tcsec/` used the kit's `triplet-c-kafka` project and separate service names and storage to protect the stopped broker containers already registered under that project. The existing certificates and passwords were reused. Broker and initializer configuration containing credentials was held in mode-restricted `*.password` files on container tmpfs. A scan of the run's container logs found zero stored Kafka password values.
+
+Both Compose runs were torn down without volume deletion. The pre-existing broker containers stayed stopped, the existing network was preserved, and the unrelated running container was still running.
