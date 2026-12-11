@@ -15,6 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from brain_client import BrainDeliveryError, VerdictOutbox, brain_config, post_verdict, verdict_payload
+from kafka_verdicts import make_verdict_producer, publish_verdicts
 from twin_adapter import twin_config, twin_mcp_session
 from twin_kafka import TwinKafkaConsumer, TwinKafkaError
 
@@ -72,9 +73,8 @@ async def run_stream() -> None:
     if brain:
         pending = await deliver_pending_verdicts(outbox, brain)
         print(json.dumps({"event": "brain_outbox_recovered", "delivered": pending}), flush=True)
-    else:
-        print("Brain verdict delivery is disabled; set BRAIN_VERDICT_URL and GUARDIAN_BRAIN_BEARER_KEY to enable it.",
-              file=sys.stderr, flush=True)
+    verdict_topic = os.environ.get("GUARDIAN_VERDICT_TOPIC", "").strip()
+    producer = make_verdict_producer() if verdict_topic else None
 
     consumer = TwinKafkaConsumer.from_env()
     # Twin wire readings intentionally have no run_id. This local identifier
@@ -89,6 +89,10 @@ async def run_stream() -> None:
             event = {"event": "readings", "data": {"run_id": guardian_run_id, "readings": readings}}
             result = await asyncio.to_thread(
                 post_event, guardian_url + "/api/integrations/twin/event", api_key, event)
+            published = 0
+            if producer is not None:
+                published = await asyncio.to_thread(
+                    publish_verdicts, producer, verdict_topic, result.get("results", []))
             consumer.commit()
             queued = 0
             if outbox is not None:
@@ -105,6 +109,7 @@ async def run_stream() -> None:
             print(json.dumps({"run_id": result["run_id"], "processed": result["processed"],
                               "duplicates": len(result.get("duplicates", [])),
                               "skipped": len(result.get("skipped", [])),
+                              "kafka_verdicts_published": published,
                               "brain_delivery": brain_status}), flush=True)
     finally:
         await asyncio.to_thread(consumer.close)

@@ -22,6 +22,34 @@ def _secret(prefix: str, name: str) -> str:
     return value
 
 
+def kafka_connection_config() -> dict[str, Any]:
+    prefix = "TWIN_KAFKA"
+    brokers = os.environ.get(f"{prefix}_BOOTSTRAP_SERVERS") or os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:19092")
+    protocol = _secret(prefix, "SECURITY_PROTOCOL") or os.environ.get("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT")
+    if protocol not in {"PLAINTEXT", "SASL_PLAINTEXT", "SASL_SSL"}:
+        raise TwinKafkaError("unsupported Twin Kafka security protocol")
+    config: dict[str, Any] = {
+        "bootstrap.servers": brokers,
+        "security.protocol": protocol,
+    }
+    if protocol != "PLAINTEXT":
+        mechanism = _secret(prefix, "SASL_MECHANISM") or os.environ.get("KAFKA_SASL_MECHANISM", "PLAIN")
+        username = _secret(prefix, "USERNAME")
+        password = _secret(prefix, "PASSWORD")
+        if not username or not password:
+            raise TwinKafkaError("Twin Kafka SASL credentials are not configured")
+        if mechanism not in {"PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"}:
+            raise TwinKafkaError("unsupported Twin Kafka SASL mechanism")
+        config.update({"sasl.mechanism": mechanism, "sasl.username": username, "sasl.password": password})
+        if protocol == "SASL_SSL":
+            ca = _secret(prefix, "SSL_CA_LOCATION") or os.environ.get("KAFKA_SSL_CA_LOCATION", "")
+            if ca:
+                if not Path(ca).is_file():
+                    raise TwinKafkaError("configured Twin Kafka CA file does not exist")
+                config["ssl.ca.location"] = ca
+    return config
+
+
 class TwinKafkaConsumer:
     """Consume Twin's unchanged `twin.sensors` wire messages with manual commits."""
 
@@ -36,34 +64,13 @@ class TwinKafkaConsumer:
             from confluent_kafka import Consumer
         except ImportError as exc:
             raise TwinKafkaError("confluent-kafka is required for Twin telemetry ingestion") from exc
-        prefix = "TWIN_KAFKA"
-        brokers = os.environ.get(f"{prefix}_BOOTSTRAP_SERVERS") or os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:19092")
-        topic = os.environ.get(f"{prefix}_TOPIC") or os.environ.get("KAFKA_TOPIC", "twin.sensors")
-        group_id = os.environ.get(f"{prefix}_GROUP_ID", "guardian-twin-ingest")
-        protocol = _secret(prefix, "SECURITY_PROTOCOL") or os.environ.get("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT")
-        if protocol not in {"PLAINTEXT", "SASL_PLAINTEXT", "SASL_SSL"}:
-            raise TwinKafkaError("unsupported Twin Kafka security protocol")
-        config: dict[str, Any] = {
-            "bootstrap.servers": brokers, "group.id": group_id,
+        topic = os.environ.get("TWIN_KAFKA_TOPIC") or os.environ.get("KAFKA_TOPIC", "twin.sensors")
+        config = {
+            **kafka_connection_config(),
+            "group.id": os.environ.get("TWIN_KAFKA_GROUP_ID", "guardian-twin-ingest"),
             "enable.auto.commit": False,
-            "auto.offset.reset": os.environ.get(f"{prefix}_AUTO_OFFSET_RESET", "latest"),
-            "security.protocol": protocol,
+            "auto.offset.reset": os.environ.get("TWIN_KAFKA_AUTO_OFFSET_RESET", "latest"),
         }
-        if protocol != "PLAINTEXT":
-            mechanism = _secret(prefix, "SASL_MECHANISM") or os.environ.get("KAFKA_SASL_MECHANISM", "PLAIN")
-            username = _secret(prefix, "USERNAME")
-            password = _secret(prefix, "PASSWORD")
-            if not username or not password:
-                raise TwinKafkaError("Twin Kafka SASL credentials are not configured")
-            if mechanism not in {"PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"}:
-                raise TwinKafkaError("unsupported Twin Kafka SASL mechanism")
-            config.update({"sasl.mechanism": mechanism, "sasl.username": username, "sasl.password": password})
-            if protocol == "SASL_SSL":
-                ca = _secret(prefix, "SSL_CA_LOCATION") or os.environ.get("KAFKA_SSL_CA_LOCATION", "")
-                if ca:
-                    if not Path(ca).is_file():
-                        raise TwinKafkaError("configured Twin Kafka CA file does not exist")
-                    config["ssl.ca.location"] = ca
         try:
             consumer = Consumer(config)
             consumer.subscribe([topic])

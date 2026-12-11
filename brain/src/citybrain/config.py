@@ -207,6 +207,9 @@ def load_config(path: Optional[str] = None, overrides: Optional[dict] = None) ->
     env_source = os.environ.get("CITY_BRAIN_SOURCE")
     if env_source:
         raw["source"] = env_source
+    env_host = os.environ.get("CITY_BRAIN_HOST")
+    if env_host:
+        raw["brain"] = dict(raw.get("brain") or {}, host=env_host)
     env_guardian = os.environ.get("CITY_BRAIN_GUARDIAN")
     if env_guardian:
         raw["guardian"] = dict(raw.get("guardian") or {}, mode=env_guardian)

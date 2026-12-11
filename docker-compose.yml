@@ -1,15 +1,13 @@
 services:
   kafka:
     image: apache/kafka:4.3.1
-    container_name: kafka
     ports:
-      - "19092:19092"
-      - "9092:9092"
+      - "127.0.0.1:${KAFKA_EXTERNAL_PORT:-19092}:19092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,EXTERNAL://:19092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:19092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:${KAFKA_EXTERNAL_PORT:-19092}
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
@@ -32,7 +30,6 @@ services:
     build:
       context: ./twin
       dockerfile: Dockerfile
-    container_name: twin_layer
     depends_on:
       kafka:
         condition: service_healthy
@@ -53,6 +50,7 @@ services:
       MCP_AUTH_TOKENS_FILE: "${MCP_AUTH_TOKENS_FILE:-}"
       RED_TEAM_HOST: "0.0.0.0"
       RED_TEAM_PORT: "8100"
+      RED_TEAM_TOKEN: "${RED_TEAM_TOKEN:-}"
       SIM_SEED: "42"
       SIM_SPEED: "${SIM_SPEED:-1}"
       GROUND_TRUTH_DB_PATH: "/app/data/ground_truth.db"
@@ -69,8 +67,8 @@ services:
       - twin_keys:/app/keys
       - ${TWIN_SECRETS_DIR:-./secrets}:/app/secrets:ro
     ports:
-      - "${TWIN_MCP_HOST_PORT:-8000}:8000"  # MCP command server (JSON-RPC over HTTP/SSE)
-      - "${TWIN_RED_TEAM_HOST_PORT:-8100}:8100"  # Red-team adversary REST API
+      - "127.0.0.1:${TWIN_MCP_HOST_PORT:-8000}:8000"  # MCP command server (JSON-RPC over HTTP/SSE)
+      - "127.0.0.1:${TWIN_RED_TEAM_HOST_PORT:-8100}:8100"  # Red-team adversary REST API
     networks:
       - city_network
     restart: unless-stopped
@@ -80,7 +78,6 @@ services:
     build:
       context: ./twin
       dockerfile: Dockerfile
-    container_name: twin_dashboard
     command: streamlit run dashboard.py --server.port 8501 --server.address 0.0.0.0
     depends_on:
       - twin_layer
@@ -88,10 +85,11 @@ services:
       GROUND_TRUTH_DB_PATH: "/app/data/ground_truth.db"
       TWIN_API_URL: "http://twin_layer:8100"
       MCP_URL: "http://twin_layer:8000"
+      RED_TEAM_TOKEN: "${RED_TEAM_TOKEN:-}"
       RED_TEAM_TOKEN_FILE: "/app/data/red_team.token"
       TIMELINE_LOG_DIR: "${TIMELINE_LOG_DIR:-}"
     ports:
-      - "${TWIN_CONSOLE_HOST_PORT:-8501}:8501"  # Streamlit operations console
+      - "127.0.0.1:${TWIN_CONSOLE_HOST_PORT:-8501}:8501"  # Streamlit operations console
     volumes:
       - shared_data:/app/data
       - timeline_logs:/app/timeline_logs
@@ -104,7 +102,6 @@ services:
     build:
       context: ./twin
       dockerfile: Dockerfile
-    container_name: twin_verdict_collector
     profiles:
       - verdicts
     command: python3 -m console.verdict_collector
@@ -133,33 +130,38 @@ services:
       - city_network
     restart: unless-stopped
 
-  # ============================================================================
-  # Partner Layers: Layer 3 Guardian is wired below (API + Kafka runner).
-  # Layer 2 City Brain remains a commented placeholder until its team ships an image.
-  # ============================================================================
-  # brain:
-  #   build:
-  #     context: ./brain
-  #     dockerfile: Dockerfile
-  #   container_name: city_brain
-  #   depends_on:
-  #     kafka:
-  #       condition: service_healthy
-  #     twin_layer:
-  #       condition: service_started
-  #   environment:
-  #     KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
-  #     TWIN_MCP_URL: "http://twin_layer:8000/sse"
-  #   networks:
-  #     - city_network
-  #   restart: unless-stopped
-  #
+  brain:
+    build:
+      context: ./brain
+    depends_on:
+      kafka:
+        condition: service_healthy
+      twin_layer:
+        condition: service_started
+    environment:
+      CITY_BRAIN_HOST: "0.0.0.0"
+      BRAIN_TOKEN: "${BRAIN_TOKEN:-}"
+      KAFKA_BOOTSTRAP_SERVERS: "${BRAIN_KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}"
+      KAFKA_SECURITY_PROTOCOL: "${BRAIN_KAFKA_SECURITY_PROTOCOL:-PLAINTEXT}"
+      KAFKA_SASL_MECHANISM: "${BRAIN_KAFKA_SASL_MECHANISM:-PLAIN}"
+      KAFKA_USERNAME: "${BRAIN_KAFKA_USERNAME:-brain}"
+      KAFKA_PASSWORD_FILE: "${BRAIN_KAFKA_PASSWORD_FILE:-/app/secrets/brain.password}"
+      KAFKA_SSL_CA_LOCATION: "${BRAIN_KAFKA_SSL_CA_LOCATION:-/app/secrets/ca.crt}"
+      TWIN_MCP_URL: "http://twin_layer:8000/mcp"
+      MCP_BRAIN_TOKEN: "${MCP_BRAIN_TOKEN:-}"
+    ports:
+      - "127.0.0.1:${BRAIN_HOST_PORT:-8500}:8500"
+    volumes:
+      - ${TWIN_SECRETS_DIR:-./secrets}:/app/secrets:ro
+    networks:
+      - city_network
+    restart: unless-stopped
+
   # Layer 3: Guardian API + dashboard (one image with guardian_runner below)
   guardian:
     build:
       context: ./guardian
       dockerfile: Dockerfile
-    container_name: guardian_security
     depends_on:
       twin_layer:
         condition: service_started
@@ -168,10 +170,10 @@ services:
       PORT: "5000"
       DEMO_MODE: "${GUARDIAN_DEMO_MODE:-false}"
       TWIN_BASE_URL: "http://twin_layer:8000"
-      GUARDIAN_TWIN_BEARER_KEY: "${GUARDIAN_TWIN_BEARER_KEY:-}"
+      GUARDIAN_TWIN_BEARER_KEY: "${GUARDIAN_TWIN_BEARER_KEY:-${MCP_GUARDIAN_TOKEN:-}}"
       GUARDIAN_API_BEARER_KEY: "${GUARDIAN_API_BEARER_KEY:-}"
     ports:
-      - "${GUARDIAN_HOST_PORT:-5000}:5000"
+      - "127.0.0.1:${GUARDIAN_HOST_PORT:-5000}:5000"
     networks:
       - city_network
     restart: unless-stopped
@@ -181,7 +183,6 @@ services:
     build:
       context: ./guardian
       dockerfile: Dockerfile
-    container_name: guardian_runner
     command: ["python", "src/twin_runner.py"]
     depends_on:
       kafka:
@@ -193,18 +194,25 @@ services:
       GUARDIAN_LOCAL_URL: "http://guardian:5000"
       GUARDIAN_API_BEARER_KEY: "${GUARDIAN_API_BEARER_KEY:-}"
       TWIN_BASE_URL: "http://twin_layer:8000"
-      GUARDIAN_TWIN_BEARER_KEY: "${GUARDIAN_TWIN_BEARER_KEY:-}"
+      GUARDIAN_TWIN_BEARER_KEY: "${GUARDIAN_TWIN_BEARER_KEY:-${MCP_GUARDIAN_TOKEN:-}}"
       TWIN_KAFKA_BOOTSTRAP_SERVERS: "${TWIN_KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}"
       TWIN_KAFKA_TOPIC: "${TWIN_KAFKA_TOPIC:-twin.sensors}"
       TWIN_KAFKA_SECURITY_PROTOCOL: "${TWIN_KAFKA_SECURITY_PROTOCOL:-PLAINTEXT}"
       TWIN_KAFKA_GROUP_ID: "${GUARDIAN_KAFKA_GROUP_ID:-guardian-twin-ingest}"
+      TWIN_KAFKA_SASL_MECHANISM: "${TWIN_KAFKA_SASL_MECHANISM:-PLAIN}"
+      TWIN_KAFKA_USERNAME: "${TWIN_KAFKA_USERNAME:-guardian}"
+      TWIN_KAFKA_PASSWORD_FILE: "${TWIN_KAFKA_PASSWORD_FILE:-/app/secrets/guardian.password}"
+      TWIN_KAFKA_SSL_CA_LOCATION: "${TWIN_KAFKA_SSL_CA_LOCATION:-/app/secrets/ca.crt}"
+      GUARDIAN_VERDICT_TOPIC: "${GUARDIAN_VERDICT_TOPIC:-guardian.verdicts}"
+    volumes:
+      - ${TWIN_SECRETS_DIR:-./secrets}:/app/secrets:ro
     networks:
       - city_network
     restart: unless-stopped
 
 networks:
   city_network:
-    name: ${TRIPLET_NETWORK:-city_network}
+    name: ${TRIPLET_NETWORK:-${COMPOSE_PROJECT_NAME}_city_network}
     driver: bridge
     external: ${TRIPLET_NETWORK_EXTERNAL:-false}
 

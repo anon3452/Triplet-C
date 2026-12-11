@@ -37,7 +37,7 @@ from .a2a import A2ABus
 from .agents.base import CityView, Finding, Situation
 from .audit import Audit
 from .config import Config
-from .contracts import AXES, SEVERITY_RANK, Action, Event, Origin, Verdict, explain_validation, iso, utc_now
+from .contracts import AXES, SEVERITY_RANK, Action, Event, Origin, Verdict, explain_validation, iso, iso_s, utc_now
 from .guardian import GuardianSource
 from .sources import TwinSource
 
@@ -89,6 +89,8 @@ class Orchestrator:
     def _decided(self, a: Action, status: str, reason: str) -> None:
         """Record what happened to one action (sent, held or refused) as its brain.decisions message, and hand it to
         the decision sink (Kafka, live) if any."""
+        if a.sim_ts is None and self.city.now is not None:
+            a.sim_ts = iso_s(self.city.now)
         try:
             d = a.decision(status, reason)
             self.audit.write("decision_out", a.trace_id, a.source,
