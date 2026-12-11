@@ -1,0 +1,7 @@
+.venv/
+src/.venv/
+**/__pycache__/
+.pytest_cache/
+src/web/node_modules/
+run-logs/
+*.zip
